@@ -56,6 +56,27 @@ CLAUDE.local.md
 .ensemble/local-ci-runs/
 .ensemble/local-ci.secrets.env
 
+# new-feature run records carry an absolute `projectRoot` for the machine that
+# wrote them, and findActive() returns any record whose own status is active
+# without ever comparing that projectRoot to the project it was called for. A
+# committed record from another machine therefore resolves as this project's
+# active run. Four arrived with the 2026-10-17 sync, a fifth with the
+# 2026-11-01 sync and five more with the 2026-11-24 sync; all were stripped.
+# This keeps ours from going the same way; it cannot stop upstream's tracked
+# copies returning on the next sync, so strip those at each sync until
+# Sunstone-Partners/ensemble ignores the directory too (filed upstream).
+.ensemble/new-feature/
+
+# Fork-local working files and verification scripts. Untracked-but-visible is
+# worse than ignored here: a session's throwaway script sitting in git status is
+# one careless `git add` away from a commit, and this tree is the plugin source
+# for every config root.
+.scratch/
+
+# Session-generated HTML/PDF deliverables. Local by default for the same reason
+# as .scratch/; `git add -f` still works for one worth keeping.
+reports/
+
 # The installed bundle's vendored runtime dependencies, which have to be IN the repo
 # because `claude plugin install` copies the plugin directory and never runs
 # `npm install`. They sit under lib/ rather than at packages/full/ because npm manages
