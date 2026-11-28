@@ -14,6 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Ensemble engine lifecycle and thin TRD implementation skill, including handoffs, gates, local review, PR creation and plan/next driving. See the engine guide for protocol and legacy CLI compatibility.
+
+### Changed
+
+- Release ensemble-full 10.1.0 with the engine documentation and development package updates.
+
 ### Changed
 
 - **Breaking:** the bundle no longer ships the skill-backed command stubs (`commands/{core,product,development,git,e2e-testing,assessment}` and the `commands` list in `plugin.json`), which duplicated each skill in the slash menu. Invoke commands as `/ensemble-full:ensemble-<name>` instead of `/ensemble:<name>`.

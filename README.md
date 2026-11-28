@@ -4,7 +4,10 @@ Runtime-neutral skills and supporting tools for AI coding agents. Ensemble packa
 
 ![The Spec-Driven Factory: Ensemble Plugin Ecosystem](docs/images/ensemble-architecture.png)
 
-Current release: **8.1.0** (`ensemble-full`). Each package is versioned independently; see [Packages](#packages).
+Current release: **10.1.0** (`ensemble-full`). Each package is versioned independently; see [Packages](#packages).
+
+The [Ensemble engine guide](docs/guides/ensemble-engine.md) explains the TRD
+implementation protocol, model handoffs, gates and supported legacy CLI entry points.
 
 ## Contents
 
