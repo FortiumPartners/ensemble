@@ -2,5 +2,5 @@
 host: github
 workflow: plain-git
 tracker: beads
-test-runner: default
-package-runner: npm
+test-runner: eval-node
+package-runner: eval-node

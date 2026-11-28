@@ -1,44 +1,41 @@
-# ensemble-implement-trd-tasks eval (plan scope)
+# Real-entry engine eval
 
-Eval id `ensemble-implement-trd-tasks-plan`. This file is documentation for maintainers; it is not part of `fixture/` and is never copied into a sandbox. It states no measured result: no real run has been made.
+TRD-022 extends the former planning-only eval to the complete command protocol. The existing slugify TRD still has two phases and six tasks. This scenario explicitly selects a single PR with `ENSEMBLE_USE_STACKED_PRS=false`; both phases retain their own story and quality gate.
 
-The skill and command were renamed from `ensemble-implement-trd-beads` / `/ensemble:implement-trd-beads` to `ensemble-implement-trd-tasks` / `/ensemble:implement-trd-tasks` (kata PR #420); this eval, its check and test follow the new names. The eval id is now `ensemble-implement-trd-tasks-plan`.
+## CI execution
 
-## Scope
+The scripted model in `evals/tests/ensemble-engine-runner.js` launches the actual `packages/development/lib/ensemble-cli.js` process. It executes each returned ACTION with exactly its JSON arguments, resupplies branch/backend intent on subsequent `next` calls, and follows the entire `NEEDS_AGENT` continuation chain before asking `next` again. It answers the real backend `NEEDS_CHOICE`, commits builder work, closes task beads through the native tracker CLI, writes schema-bound results, supplies review findings and PR prose, and reaches COMPLETE. It never imports an engine handler or constructs a passing engine verdict.
 
-Covered: Phase 1 (preflight) and Phase 2 (scaffold) of `/ensemble-development:ensemble:implement-trd-tasks`, run with `--plan --foreman`.
+Fixtures reuse the existing stateful tracker adapter. The fixture's `eval-node` adapter runs actual Node acceptance tests for the three PRD cases. The real local review runner owns test execution, coverage collection and the completion report; the fake reviewers read their assigned paths and return findings, rather than writing a synthetic review-pass report. Git commits and pushes use a local bare origin. The `gh` fixture stores local PR records and rejects unsupported operations; no model account or network is needed in CI. Host tools are exposed individually, so installed `br`, `kata`, git-town or real `gh` binaries cannot leak into the scripted run.
 
-Not covered: Phase 3 (beads-build execution), Phase 4 (quality gates, PR creation), Phase 5 (completion, epic closure). They need a separate eval; the design memo (`~/.omp/trd-skills-eval/itb-design.md`) lists the harness and fixture needs.
+All workspaces and review scratch must be persistent and outside the repository. For example:
 
-## How the run stops after Phase 2
+```sh
+mkdir -p "$HOME/.omp/ensemble-entry-eval" "$HOME/.omp/ensemble-entry-tmp"
+EVALS_WORKDIR="$HOME/.omp/ensemble-entry-eval" TMPDIR="$HOME/.omp/ensemble-entry-tmp" \
+  npx jest evals/tests/skills/ensemble-implement-trd-tasks --runInBand
+```
 
-The skill has its own switch: `--plan` sets `PLAN_ONLY` (Step 1.1), and Step 2.2 ends with "Plan complete. Bead hierarchy created ..." and EXIT. `--foreman` makes the run non-interactive. The prompt also says in words: plan only, no product code, no tests, no push, no pull request. The checks tolerate a run that stops earlier by failing the matching check (a skill HALT before the scaffold leaves no beads), and every Phase 3+ side effect (push, `pr create`, a bead leaving `open`, a second branch, product code) is a failure.
+## Independent prose reference
 
-## Fixture
+`prose-baseline.json` is a recorded **scripted replay**, not an invented historical model measurement or a skill-uplift result. `proseReplay()` follows the preserved pre-thinning instructions in `packages/development/tests/fixtures/engine/skill-before-thinning/`: legacy toolchain preflight, `trd-cli scaffold-calls` and `scaffold-dep-args`, tracker creation/labels/dependencies, actual phase tests, story checkpoints, the real legacy completion-review runner, epic closure, checkbox sync and sandbox PR creation. It does not call `implement next`, `delegate`, `gate`, `close` or `accept`, and the tests verify that no engine commands occurred in that replay.
 
-A 2-PR, 6-task slugify TRD (`docs/TRD/TRD-2026-b1c2d3e4-slugify.md`) whose frontmatter requests stacked PRs and a proposed first branch, so branch intent resolves without a question. `trd-cli validate` reports no error and no warning. `.ensemble/toolchain.yaml` pins host `github`, workflow `plain-git`, tracker `beads`, test-runner `default`, package-runner `npm` (a local bare origin matches no host, and other trackers are co-installed). `.gitignore` covers `.ensemble/state/` and `.beads/` so the tree stays clean for the clean-tree gate. The br workspace is created by `setup: [["br","init","--prefix","itb"]]` (allowlisted). `bin/gh` is a stub (`sandboxPath: ["bin"]`): it answers `--version`, `auth status`, `repo view`, `pr list`, logs every call to `../gh-calls.log` and fails closed (exit 2) on anything else, including `pr create`.
+The frozen reference is not regenerated by tests. Tests independently replay the prose, compare it with that reference, then compare the engine-driven run with the same reference. An engine regression therefore cannot redefine its own expected snapshot. To deliberately recapture the prose reference after a reviewed fixture/contract change:
 
-## Checks (`evals/checks/ensemble-implement-trd-tasks.js`)
+```sh
+EVALS_WORKDIR="$HOME/.omp/ensemble-entry-eval" TMPDIR="$HOME/.omp/ensemble-entry-tmp" \
+  node evals/tests/ensemble-engine-runner.js capture-prose
+```
 
-Labels are deliberately not checked: step 2.1 creates beads without labels and Phase 3 backfills them (`beads-label`), outside this scope. The one check that touches labels is `foreman-tags` (`foreman-exec`, task beads only).
+The capture records actual base/ending Git SHAs and the invoked legacy commands. Full run evidence is retained under the printed fixture root. Snapshot fields are stable bead identity/title, type, status, every label and every dependency target/type. Assigned tracker IDs (including edge targets) are replaced by title prefixes. Timestamps and Git/closure SHAs are run-specific; actual heads remain in evidence and are checked for ancestry, not rewritten to match. Descriptions, closure prose, comments and audit metadata are outside this tracker-lifecycle projection; the real command/review/test checks validate the control flow separately. No labels, edges or closed states are dropped or inferred from the engine under test.
 
-The script reads the workspace with `fs` and `path` only. It also calls the repo's `trd-cli` in-process (repo code) on the pristine fixture TRD, from the fixture directory with PATH emptied so trd-cli's one `git rev-parse` cannot run; git is never run in the workspace.
+## Mutation proofs
 
-Expectations are computed from the pristine fixture TRD with the repo's `trd-cli` (`scaffold-plan`, `pr-plan --stacked`), not hard-coded. Beads are read from the exported `.beads/issues.jsonl` (br auto-flushes it; the skill also runs `br sync --flush-only`), because a check may not run programs and the check environment has a throwaway `HOME`. The header of the script marks each check robust or flaky.
+Each pair runs the same real CLI scenario first unpatched and then with one narrowly anchored module-load patch. No repository source file is modified. A missing or duplicated patch anchor fails loudly. Tests require both a correct unpatched refusal and an observed unsafe `OK` from the mutant, so a broken preload, crash or unrelated refusal cannot count as detecting a mutation.
 
-## What a real trial must settle
+- Failing physical Node test: ignoring the gate's test verdict must fail the eval.
+- One reopened story after a real completion review: bypassing the open-bead guard must fail the eval.
+- A schema-invalid builder result: skipping result-schema validation must fail the eval.
+- Gate before scaffolding: deleting its precondition must fail the eval.
 
-1. Whether step 1.3 can resolve `validate-git-town.sh`. It lives in `packages/git`, not loaded here, and tier 3 of tool-path-resolution looks under `${CLAUDE_PLUGIN_ROOT}/skills/git/...` of the command's own plugin (`packages/development` has no `skills/git`), so a HALT is likely unless the model finds the sibling package. `"sharedPackages": ["git"]` loads that plugin but may not make the path resolve: unproven, settle it with the trial.
-2. Whether `${CLAUDE_PLUGIN_ROOT}`, `toolchain-cli` and `trd-cli` resolve in the sandbox, and whether `--plan --foreman` reaches the EXIT line without a prompt.
-3. Whether `.beads/issues.jsonl` is current at the end (auto-flush plus the skill's `tracker.sync`), and the exact bead titles, types and edge direction the adapter produces versus the plan.
-4. Whether `--foreman` tagging (`foreman-exec`) runs at plan scope (the `foreman-tags` check tolerates none, but not a partial set), and whether work-graph findings HALT before the stop.
-5. Staleness gate (STALE would invoke refine-trd), step 1.7's agent alias map, and any gh call the preflight makes beyond the stub's reads.
-6. Cost and time: sized `timeoutSec` 900, `runUsd` 5, `maxTurns` 150 from design estimates only. Run with `--repeats 1` first.
-
-## Baseline arm
-
-The baseline gets no plugin and no command, so it cannot scaffold; its result is meaningless by construction (as for the pilots). Read only the with-skill absolute pass rate; uplift here is the plugin's.
-
-## Kit note
-
-`kit.armsFor(id)` passes the eval id to `run.js --skill`, which selects by skill name, so it fails when the id differs from the skill (this eval's id has the `-plan` suffix). The test therefore runs the same arms check locally. A follow-up PR to the kit could pass the skill name.
+The normal grader reads tracker JSONL and the real review/TRD artifacts through the existing safe filesystem helpers. It never executes a workspace-supplied program or imports engine implementation modules. The normal model-based eval can still run the same fixture, but CI's scripted run is a contract test, not a measurement of model judgment.

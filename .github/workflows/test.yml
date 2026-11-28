@@ -35,6 +35,16 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Run deterministic engine entry evals
+        run: |
+          export EVALS_WORKDIR="$HOME/.omp/ensemble-entry-eval"
+          export TMPDIR="$HOME/.omp/ensemble-entry-tmp"
+          mkdir -p "$EVALS_WORKDIR" "$TMPDIR"
+          npx jest --runInBand --runTestsByPath \
+            evals/tests/ensemble-engine-workdir.test.js \
+            evals/tests/skills/ensemble-implement-trd-tasks.test.js \
+            evals/tests/skills/ensemble-implement-trd-tasks-mutation.test.js
+
       - name: Upload coverage
         if: matrix.node-version == 24
         uses: codecov/codecov-action@v7

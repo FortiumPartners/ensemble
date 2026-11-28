@@ -41,24 +41,30 @@
         },
         {
           "number": 6,
+          "name": "Run deterministic engine entry evals",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 7,
           "name": "Upload coverage",
           "status": "completed",
           "conclusion": "success"
         },
         {
-          "number": 11,
+          "number": 12,
           "name": "Post Setup Node.js 24",
           "status": "completed",
           "conclusion": "success"
         },
         {
-          "number": 12,
+          "number": 13,
           "name": "Post Run actions/checkout@v6",
           "status": "completed",
           "conclusion": "success"
         },
         {
-          "number": 13,
+          "number": 14,
           "name": "Complete job",
           "status": "completed",
           "conclusion": "success"
@@ -105,24 +111,30 @@
         },
         {
           "number": 6,
+          "name": "Run deterministic engine entry evals",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 7,
           "name": "Upload coverage",
           "status": "completed",
           "conclusion": "skipped"
         },
         {
-          "number": 11,
+          "number": 12,
           "name": "Post Setup Node.js 22",
           "status": "completed",
           "conclusion": "success"
         },
         {
-          "number": 12,
+          "number": 13,
           "name": "Post Run actions/checkout@v6",
           "status": "completed",
           "conclusion": "success"
         },
         {
-          "number": 13,
+          "number": 14,
           "name": "Complete job",
           "status": "completed",
           "conclusion": "success"

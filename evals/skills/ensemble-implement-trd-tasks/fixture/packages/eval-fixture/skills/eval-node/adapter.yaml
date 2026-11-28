@@ -1,0 +1,33 @@
+adapter: eval-node
+version: 1.0.0
+categories: [test-runner, package-runner]
+contract:
+  test-runner: '1.0'
+  package-runner: '1.0'
+binaries: [node]
+allowlist:
+  - bin: node
+    sub: [bin/eval-node.js, '--version']
+env: []
+health:
+  - id: node-version
+    run: [node, '--version']
+    timeoutMs: 5000
+detect: []
+capabilities:
+  test-runner.run:
+    run: [node, bin/eval-node.js, json, '${file}']
+    successExitCodes: [0, 1]
+    parse:
+      format: json
+      root: '$'
+      map:
+        duration: '$.duration'
+        failed: '$.failed'
+        failures: '$.failures'
+        passed: '$.passed'
+        skipped: '$.skipped'
+        success: '$.success'
+        total: '$.total'
+  package-runner.run-script:
+    run: [node, bin/eval-node.js, text, '${script}', '${args}']

@@ -4,7 +4,8 @@
  * verifyHosted, round 5 (E): the `needs:` closure is verified in the same run, and the STEP CONCLUSIONS of every required
  * job come from the jobs listing's `steps[]` (the real guard; the static `if:`/`continue-on-error` checks are an early
  * refusal). The fixtures are the REAL data of this repository: the three workflow files read from the working tree at
- * test time, and trimmed copies of the real GitHub jobs responses (tests/fixtures/local-ci-hosted/jobs-*.json). Every
+ * test time, and trimmed copies of GitHub jobs responses (tests/fixtures/local-ci-hosted/jobs-*.json). The test jobs fixture
+ * includes a modeled successful entry-eval step to match the current workflow. Every
  * mutation below changes ONE thing in that real data and must be refused with a reason naming job, step and conclusion.
  */
 
@@ -42,7 +43,7 @@ function verify(entries, { fixture = realRepo(), api } = {}) {
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
-/** The real jobs of the three workflows as run entries on `head` (ids and head rewritten, nothing else touched). */
+/** The real jobs of the three workflows as run entries on `head` (ids and head rewritten). */
 function realEntries(head) {
   const mk = (id, file, fx) => {
     const { run } = H.hostedRun(id, file, [], head);
@@ -78,7 +79,7 @@ beforeEach(() => {
   entries = realEntries(HEAD);
 });
 
-const T22 = 'test (22)'; // steps: 0 Set up job, 1 checkout, 2 Setup Node.js 22, 3 Install, 4 Run tests, 5 Upload coverage (skipped), 6-7 Post, 8 Complete
+const T22 = 'test (22)'; // steps: 0 Set up job, 1 checkout, 2 Setup Node.js 22, 3 Install, 4 Run tests, 5 Entry evals, 6 Upload coverage (skipped), 7-8 Post, 9 Complete
 const V = 'validate'; // steps: 0 Set up job, 1..9 the nine workflow steps, 10-11 Post, 12 Complete
 
 describe('the real data: three real workflows and the real jobs responses', () => {
@@ -105,7 +106,7 @@ describe('the real data: three real workflows and the real jobs responses', () =
   });
 
   it('a numbering gap is accepted (the mapping is positional): none, and a huge one', () => {
-    const renumber = (gap) => withSteps(entries, T22, (steps) => steps.map((s, i) => ({ ...s, number: i < 6 ? i + 1 : i + gap })));
+    const renumber = (gap) => withSteps(entries, T22, (steps) => steps.map((s, i) => ({ ...s, number: i < 7 ? i + 1 : i + gap })));
     expect(verify(renumber(1)).r.ok).toBe(true);
     expect(verify(renumber(500)).r.ok).toBe(true);
   });
@@ -116,11 +117,16 @@ describe('the real data: three real workflows and the real jobs responses', () =
   });
 
   it('a skipped post step is fine', () => {
-    expect(verify(setStep(entries, T22, 6, { conclusion: 'skipped' })).r.ok).toBe(true);
+    expect(verify(setStep(entries, T22, 7, { conclusion: 'skipped' })).r.ok).toBe(true);
   });
 });
 
 describe('step conclusions: a step that did not succeed refuses, naming job, step and conclusion', () => {
+  it.each(['failure', 'skipped'])('entry evals concluded %s refuses hosted reuse', (conclusion) => {
+    refused(verify(setStep(entries, T22, 5, { conclusion })).r,
+      'job "test (22)"', '"Run deterministic engine entry evals"', conclusion);
+  });
+
   it.each([
     ['failure', 'failure'],
     ['cancelled', 'cancelled'],
@@ -145,15 +151,15 @@ describe('step conclusions: a step that did not succeed refuses, naming job, ste
   });
 
   it('a failed post step refuses; so does a cancelled one', () => {
-    refused(verify(setStep(entries, T22, 6, { conclusion: 'failure' })).r, 'job "test (22)"', 'Post Setup Node.js 22', 'failure');
-    refused(verify(setStep(entries, T22, 7, { conclusion: 'cancelled' })).r, 'job "test (22)"', 'Post Run actions/checkout@v6', 'cancelled');
+    refused(verify(setStep(entries, T22, 7, { conclusion: 'failure' })).r, 'job "test (22)"', 'Post Setup Node.js 22', 'failure');
+    refused(verify(setStep(entries, T22, 8, { conclusion: 'cancelled' })).r, 'job "test (22)"', 'Post Run actions/checkout@v6', 'cancelled');
   });
 
   it('a post step that is not completed refuses', () => {
-    refused(verify(setStep(entries, T22, 6, { status: 'in_progress', conclusion: null })).r, 'job "test (22)"', 'Post Setup Node.js 22');
+    refused(verify(setStep(entries, T22, 7, { status: 'in_progress', conclusion: null })).r, 'job "test (22)"', 'Post Setup Node.js 22');
     // a green conclusion does not make an unfinished post step finished: the status check alone refuses this one
-    refused(verify(setStep(entries, T22, 6, { status: 'in_progress', conclusion: 'success' })).r, 'job "test (22)"', 'Post Setup Node.js 22', 'in_progress, not completed');
-    refused(verify(setStep(entries, T22, 7, { status: 'queued', conclusion: 'skipped' })).r, 'job "test (22)"', 'Post Run actions/checkout@v6', 'queued, not completed');
+    refused(verify(setStep(entries, T22, 7, { status: 'in_progress', conclusion: 'success' })).r, 'job "test (22)"', 'Post Setup Node.js 22', 'in_progress, not completed');
+    refused(verify(setStep(entries, T22, 8, { status: 'queued', conclusion: 'skipped' })).r, 'job "test (22)"', 'Post Run actions/checkout@v6', 'queued, not completed');
   });
 
   it('a skipped step on a job where the workflow has no if: (a green job that skipped real work) refuses', () => {
@@ -296,7 +302,7 @@ describe('the shape of steps[]: cannot map -> refuse', () => {
     refused(verify(withSteps(entries, T22, (s) => [s[0], s[1], s[s.length - 1]])).r, 'job "test (22)"', 'steps');
     refused(verify(withSteps(entries, V, (s) => s.slice(0, 5).concat(s[s.length - 1]))).r, 'job "validate"');
     // exactly one short: one workflow step missing and no post steps
-    refused(verify(withSteps(entries, T22, (s) => s.filter((_x, i) => i !== 4 && i !== 6 && i !== 7))).r, 'job "test (22)"');
+    refused(verify(withSteps(entries, T22, (s) => s.filter((_x, i) => i !== 4 && i !== 7 && i !== 8))).r, 'job "test (22)"');
   });
 
   it('a workflow whose LAST step is literally named "Complete job" cannot stand in for GitHub\'s own bookend', () => {
@@ -327,12 +333,12 @@ describe('the shape of steps[]: cannot map -> refuse', () => {
   });
 
   it('a non-Post entry in the post region', () => {
-    refused(verify(setStep(entries, T22, 6, { name: 'Setup Node.js 22' })).r, 'job "test (22)"', 'Setup Node.js 22', 'Post');
-    refused(verify(withSteps(entries, T22, (s) => { s.splice(7, 0, { number: 30, name: 'Extra work', status: 'completed', conclusion: 'success' }); return s; })).r, 'job "test (22)"', 'Extra work');
+    refused(verify(setStep(entries, T22, 7, { name: 'Setup Node.js 22' })).r, 'job "test (22)"', 'Setup Node.js 22', 'Post');
+    refused(verify(withSteps(entries, T22, (s) => { s.splice(8, 0, { number: 30, name: 'Extra work', status: 'completed', conclusion: 'success' }); return s; })).r, 'job "test (22)"', 'Extra work');
   });
 
   it('extra Post entries are fine (post steps are not mapped one to one)', () => {
-    const extra = withSteps(entries, T22, (s) => { s[8].number = 20; s.splice(8, 0, { number: 14, name: 'Post Run something/else@v1', status: 'completed', conclusion: 'success' }); return s; });
+    const extra = withSteps(entries, T22, (s) => { s[9].number = 20; s.splice(9, 0, { number: 14, name: 'Post Run something/else@v1', status: 'completed', conclusion: 'success' }); return s; });
     expect(verify(extra).r.ok).toBe(true);
   });
 

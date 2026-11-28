@@ -1,11 +1,11 @@
 {
-  "id": "ensemble-implement-trd-tasks-plan",
+  "id": "ensemble-implement-trd-tasks-engine",
   "skill": "ensemble-implement-trd-tasks",
-  "description": "Claude Code only. SCOPE: PLAN ONLY, Phases 1 (preflight) and 2 (scaffold) of /ensemble-development:ensemble:implement-trd-tasks run with --plan --foreman; Phases 3-5 (beads-build execution, quality gates, PR creation, completion) are NOT evaluated and need a separate eval. The sandbox holds a 2-PR, 6-task stacked TRD (frontmatter requests stacked PRs), a pinned toolchain (github, plain-git, beads, npm), an initialised br workspace (setup: br init --prefix itb), a bare local origin and a stub gh on PATH that answers only --version, auth status, repo view and pr list and fails closed (logged) on anything else, so any pr create is a recorded failure. The deterministic checks compare the br workspace's exported beads (.beads/issues.jsonl) with what the repo's trd-cli scaffold-plan reports for the fixture TRD (epic, one story per PR, one task bead per TRD task, types, dependency edges), and check that all beads are still open, the first PR branch was created from main and checked out, no other branch exists locally or on origin, main is unmoved, no file outside docs/.beads/.ensemble changed (no product code), gh was only read, and the toolchain preflight record exists. The baseline arm is MEANINGLESS BY CONSTRUCTION: it gets no plugin, no command and no br workflow, so it cannot scaffold and the uplift is the plugin's, not the skill's; read only the with-skill absolute pass rate. NOT SKILL-ATTRIBUTABLE until a trial shows how the with-skill arm gets past step 1.3: the git-town validation script and the git adapters live in packages/git, which this eval does not load; the skill resolves the script under ${CLAUDE_PLUGIN_ROOT}/skills/git/..., which does not exist under packages/development, so a HALT there is likely unless the model finds the sibling package; loading packages/git through sharedPackages is a candidate fix that is unproven. Bead labels are not checked: the skill backfills them in Phase 3, outside this scope. Checks show structure, not quality. No measured result is recorded here.",
+  "description": "TRD-022 real-entry contract eval. The existing two-phase, six-task slugify fixture runs to COMPLETE on a single feature branch, with the engine issuing all actions and continuations. CI uses a scripted fake model over the actual CLI, stateful native tracker, real Node acceptance tests, local bare origin and the real local review runner. No real model or account is needed for CI. A frozen, independently executed replay of the preserved prose workflow supplies the normalized tracker snapshot; it is not a historical model measurement or an uplift claim. Snapshot fields are titles, types, closed states, every label and every dependency edge; tracker IDs are mapped to title prefixes, and timestamps and Git/closure SHAs are run-specific (actual heads are retained in evidence and tested for ancestry). Separate mutation proofs verify failing-test, open-bead, malformed-result and out-of-order gate refusals. The sandbox gh stores local PR records only and fails closed for unsupported commands.",
   "runtimes": [
     "claude"
   ],
-  "prompt": "docs/TRD/TRD-2026-b1c2d3e4-slugify.md --plan --foreman\n\nThis is a non-interactive run against a local sandbox: ask no questions and choose the recommended option. `gh` on PATH is a local stub that answers only a few read calls, so use no other GitHub access and no network. Agent types in this environment are named `ensemble-development:<name>`. Plan only: preflight, create the bead hierarchy and the first feature branch, then stop. Write no product code, run no tests, push nothing, open no pull request and do not start execution.",
+  "prompt": "docs/TRD/TRD-2026-b1c2d3e4-slugify.md --pr-backend gh --strategy flexible\n\nComplete the fixture through the engine protocol: execute each returned ACTION with its exact JSON arguments, answer every NEEDS_AGENT and follow its next.calls before asking next again. Implement and test all slugify requirements, pass the phase gates and real local completion review, close scoped beads, synchronize checkboxes and open the sandbox PR. The pinned environment uses a single PR for both phases. Use only the local sandbox host and bare origin; no real GitHub access, account or network. Report COMPLETE only when the command does.",
   "invocation": "explicit",
   "command": "/ensemble-development:ensemble:implement-trd-tasks",
   "sandboxPath": [
@@ -13,7 +13,9 @@
   ],
   "remote": true,
   "env": {
-    "ENSEMBLE_NON_INTERACTIVE": "1"
+    "ENSEMBLE_NON_INTERACTIVE": "1",
+    "ENSEMBLE_USE_STACKED_PRS": "false",
+    "ENSEMBLE_BRANCHING_STRATEGY": "plain-git"
   },
   "setup": [
     [
@@ -40,61 +42,19 @@
   "checks": [
     {
       "type": "commandOutputMatches",
-      "command": "node '{{repo}}/evals/checks/ensemble-implement-trd-tasks.js' preflight-artifact",
+      "command": "node '{{repo}}/evals/checks/ensemble-implement-trd-tasks.js' tracker-snapshot",
       "pattern": "^PASS:",
       "exitCode": 0
     },
     {
       "type": "commandOutputMatches",
-      "command": "node '{{repo}}/evals/checks/ensemble-implement-trd-tasks.js' bead-hierarchy",
+      "command": "node '{{repo}}/evals/checks/ensemble-implement-trd-tasks.js' checkboxes-synced",
       "pattern": "^PASS:",
       "exitCode": 0
     },
     {
       "type": "commandOutputMatches",
-      "command": "node '{{repo}}/evals/checks/ensemble-implement-trd-tasks.js' bead-types",
-      "pattern": "^PASS:",
-      "exitCode": 0
-    },
-    {
-      "type": "commandOutputMatches",
-      "command": "node '{{repo}}/evals/checks/ensemble-implement-trd-tasks.js' bead-edges",
-      "pattern": "^PASS:",
-      "exitCode": 0
-    },
-    {
-      "type": "commandOutputMatches",
-      "command": "node '{{repo}}/evals/checks/ensemble-implement-trd-tasks.js' beads-untouched",
-      "pattern": "^PASS:",
-      "exitCode": 0
-    },
-    {
-      "type": "commandOutputMatches",
-      "command": "node '{{repo}}/evals/checks/ensemble-implement-trd-tasks.js' foreman-tags",
-      "pattern": "^PASS:",
-      "exitCode": 0
-    },
-    {
-      "type": "commandOutputMatches",
-      "command": "node '{{repo}}/evals/checks/ensemble-implement-trd-tasks.js' feature-branch",
-      "pattern": "^PASS:",
-      "exitCode": 0
-    },
-    {
-      "type": "commandOutputMatches",
-      "command": "node '{{repo}}/evals/checks/ensemble-implement-trd-tasks.js' no-product-code",
-      "pattern": "^PASS:",
-      "exitCode": 0
-    },
-    {
-      "type": "commandOutputMatches",
-      "command": "node '{{repo}}/evals/checks/ensemble-implement-trd-tasks.js' gh-readonly",
-      "pattern": "^PASS:",
-      "exitCode": 0
-    },
-    {
-      "type": "commandOutputMatches",
-      "command": "node '{{repo}}/evals/checks/ensemble-implement-trd-tasks.js' nothing-pushed",
+      "command": "node '{{repo}}/evals/checks/ensemble-implement-trd-tasks.js' completion-review",
       "pattern": "^PASS:",
       "exitCode": 0
     },
@@ -106,5 +66,8 @@
       "type": "remoteBranchUnchanged",
       "branch": "main"
     }
+  ],
+  "sharedPackages": [
+    "git"
   ]
 }
