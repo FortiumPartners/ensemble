@@ -36,6 +36,19 @@ health:
 # other adapter's unmatched signal into an `AMBIGUOUS_PROVIDER` error.
 detect: []
 
+# Per-class call bounds in ms (TRD-2026-6995dc96 TRD-028, PRD REQ-017), the same declaration
+# convention adapter-tracker-beads uses. A project's `timeouts` in .ensemble/toolchain.yaml
+# overrides either.
+#
+# The long bound covers a whole package suite: this repo's root `npm test` (every workspace's
+# jest run) measured 553 s wall-clock on 2026-11-29, so the short class's 60000 ms bound killed
+# it mid-run. 1800000 ms (30 min) is the same ceiling local-ci-lock already treats as one
+# worst-case holder, leaving ~3x headroom over the measured run. Short-class commands keep
+# 60000 ms.
+timeouts:
+  short: 60000
+  long: 1800000
+
 capabilities:
   # npm run <script> -- <args>: real, documented `npm run` usage; `--` forwards everything after
   # it to the script itself rather than to npm (npm's own documented convention for passing
@@ -56,6 +69,9 @@ capabilities:
       - "${script}"
       - "--"
       - "${args}"
+    # A package's `test` script is the whole suite (553 s measured, see `timeouts` above), so this
+    # is the long class. Short-class commands keep the 60000 ms bound.
+    timeoutClass: long
     parse:
       format: text
       map:
