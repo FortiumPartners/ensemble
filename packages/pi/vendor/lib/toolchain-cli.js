@@ -1407,5 +1407,12 @@ module.exports = {
 };
 
 if (require.main === module) {
-  Promise.resolve(main(process.argv.slice(2))).then((code) => process.exit(code));
+  // `process.exit()` discards whatever is still sitting in stdout's buffer. When stdout is a pipe
+  // Node writes it asynchronously, so a result larger than the pipe buffer (a `tracker.list` of a
+  // large epic is megabytes) reached a piped reader cut at 131072 bytes: invalid JSON, which the
+  // engine reports as TRACKER_UNREADABLE. Setting `process.exitCode` lets the event loop drain
+  // stdout and exit naturally with the same code, as `trd-cli.js` does.
+  Promise.resolve(main(process.argv.slice(2))).then((code) => {
+    process.exitCode = code;
+  });
 }

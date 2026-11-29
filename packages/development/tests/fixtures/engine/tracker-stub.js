@@ -537,12 +537,13 @@ function createTrackerStub(root, options = {}) {
     '#!/usr/bin/env node',
     "'use strict';",
     `const { runStubCli } = require(${JSON.stringify(__filename)});`,
-    `process.exit(runStubCli(process.argv.slice(2), ${JSON.stringify({
+    // exitCode, not exit(): a piped stdout is written asynchronously and exit() cuts it at the pipe buffer.
+    `process.exitCode = runStubCli(process.argv.slice(2), ${JSON.stringify({
       kata,
       listDependencies,
       log,
       state: statePath,
-    })}));`,
+    })});`,
   ].join('\n');
   const bin = path.join(binDir, STUB_BIN);
   fs.writeFileSync(bin, `${source}\n`, { mode: 0o755 });
