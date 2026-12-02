@@ -43,7 +43,7 @@
   "plugins": [
     {
       "name": "ensemble-core",
-      "version": "6.1.3",
+      "version": "6.2.0",
       "source": "./packages/core",
       "description": "Core utilities including framework detection and XDG-compliant configuration",
       "category": "core",
@@ -59,7 +59,7 @@
     },
     {
       "name": "ensemble-product",
-      "version": "7.0.2",
+      "version": "7.1.0",
       "source": "./packages/product",
       "description": "Product management workflows - PRD and TRD creation",
       "category": "workflow",
@@ -76,7 +76,7 @@
     },
     {
       "name": "ensemble-development",
-      "version": "7.3.0",
+      "version": "7.4.0",
       "source": "./packages/development",
       "description": "Development workflow orchestration and best practices",
       "category": "workflow",
@@ -471,7 +471,7 @@
     },
     {
       "name": "ensemble-pi",
-      "version": "1.7.0",
+      "version": "1.7.1",
       "source": "./packages/pi",
       "description": "Pi runtime support — translates ensemble artifacts for Pi coding agent",
       "category": "core",
