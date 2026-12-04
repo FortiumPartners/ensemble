@@ -4,14 +4,14 @@
 **1. PRD Document Generation**
    Generate the final PRD with frontmatter and health summary
 
-- Include document frontmatter block: Document ID (PRD-YYYY-<micro_uuid>), Label (prd-<stem>), Version (1.0.0), Status (Draft), Date, Scale Depth, Total Requirements, Readiness Score, and `Source` per the source-issue-reference skill
+- Include document frontmatter block: Document ID (PRD-YYYY-<micro_uuid>), Label (prd-<stem>), Version (1.0.0), Status (Draft), Date, Scale Depth, Total Requirements, Readiness Score, and `Source-Issue` per the source-issue-reference skill
 - Generate PRD Health summary at the top of the document -- metadata only. Do not restate requirement counts, per-requirement priority/AC tables, or complexity: the REQ headings and AC sub-items are the source of truth, and any derived summary that disagrees with them creates ambiguity in the wrong place.
 - - Risk flags: list the REQ ids carrying a [RISK: ...] marker (count is implied by the list)
 - - Dependencies: N cross-requirement dependencies, from the dependency map section
 - - Constitution compliance: passed
 - Include the dependency map section
 - File naming: docs/PRD/PRD-YYYY-<micro_uuid>-<slug>.md (micro_uuid = 8 lowercase hex chars; no sequence number)
-- IF --from-meeting flag is set: record the meeting in the body per the source-issue-reference skill
+- IF --from-meeting flag is set: add a Source line noting this PRD was drafted from a meeting summary -- name the meeting title and date if the input included them
 - IF --from-meeting flag is set: state the [NEEDS CLARIFICATION] marker count in the Notes section, so a human can gauge how much refine-prd work remains before this is Development Ready
 
 **2. File Organization**
