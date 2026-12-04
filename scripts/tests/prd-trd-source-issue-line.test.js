@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * A PRD or TRD names the tracker issue it answers with a frontmatter `Source:` line
- * (`Source: acme/platform#183`, or a bare `#183` meaning this repository). Downstream
+ * A PRD or TRD names the tracker issue it answers with a frontmatter `Source-Issue:` line
+ * (`Source-Issue: acme/platform#183`, or a bare `#183` meaning this repository). Downstream
  * grooming reads that line to count "PRD written" and "TRD written" as pick-up stages instead of
  * waiting for a pull request to open, so a document that omits it is invisible to everything but
  * a human reading the file.
@@ -15,11 +15,21 @@
  * contract. This mirrors `tool-path-resolution`, which `ensemble-create-trd` already resolves the
  * same way.
  *
- * Three parts are load-bearing, and dropping any one is worse than not having the feature:
+ * Four parts are load-bearing, and dropping any one is worse than not having the feature:
  *
+ *   0. The key is `Source-Issue`, NOT `Source`. `Source` was already taken: create-prd's
+ *      `--from-meeting` writes a `Source` line naming the meeting a PRD was drafted from. The
+ *      first cut of this feature reused `Source`, which deleted that bullet and turned
+ *      `packages/product/tests/from-meeting-fold.test.js` red -- that suite asserts every phrase
+ *      of the retired --from-meeting command still appears in the skill text, so it is the guard
+ *      that caught it. Two writers on one key also hand a parser prose where it expects
+ *      `<owner>/<repo>#<N>`, and every meeting-sourced PRD written before this skill already
+ *      holds such prose, so reserving `Source` would not have cleaned up the history it
+ *      inherits. The assertions below pin BOTH halves: this skill explains the distinct key, and
+ *      create-prd still carries the --from-meeting `Source` bullet verbatim.
  *   1. The line is CONDITIONAL -- present only when the run genuinely started from an issue. A
- *      `Source:` carrying a placeholder, `none`, an empty value, or a number guessed from the
- *      branch name reads to a parser exactly like a real reference, so an invented line is a
+ *      `Source-Issue:` carrying a placeholder, `none`, an empty value, or a number guessed from
+ *      the branch name reads to a parser exactly like a real reference, so an invented line is a
  *      false fact rather than a harmless default.
  *   2. The TRD COPIES the PRD's value verbatim rather than re-deriving it. Two documents in one
  *      effort disagreeing about which issue they answer is the defect that makes stage counts
@@ -59,24 +69,35 @@ const CONTRACT = [
   /FOREMAN_TASK_TITLE/,
   /FOREMAN_TASK_DESCRIPTION/,
   // The conditional half.
-  /the `Source:` line is omitted entirely/,
-  /Never emit `Source:` carrying a placeholder/,
+  /the `Source-Issue:` line is omitted entirely/,
+  /Never emit `Source-Issue:` carrying a placeholder/,
   // `\s+` throughout, because the skill's prose is hard-wrapped and a line break must not
   // read as a missing rule.
-  /never infer\s+the reference from the branch name/,
+  /never\s+infer the reference from the branch name/,
   // The TRD-copies half.
-  /copy the source PRD's\s+frontmatter `Source:` value \*\*verbatim\*\*/,
+  /copy the source PRD's\s+frontmatter `Source-Issue:` value \*\*verbatim\*\*/,
   /do not re-derive, reformat or extend it/,
   // A PRD without the key gives the TRD none, rather than the TRD resolving its own from a
   // narrower input set than the PRD scanned -- the same disagreement from the other direction.
-  /A PRD with no `Source:` key gives the TRD none/,
-  // Provenance prose stays out of the key, and the meeting note has a home.
-  /belongs in the document \*\*body\*\*/,
-  /records the meeting in its body/,
+  /A PRD with no `Source-Issue:` key gives the TRD none/,
+  // Provenance prose stays out of the key, and the key it is NOT is named, because the whole
+  // reason this key is spelled `Source-Issue` is that `Source` already has a writer.
+  /never goes in `Source-Issue:`/,
+  /`create-prd`\s+`--from-meeting` writes its own `Source` line/,
+  /The key is `Source-Issue`, never `Source`, and that is not cosmetic/,
   // The key is a plain frontmatter line even where surrounding metadata is rendered bold,
   // which is how the --parser-tables mode renders it.
-  /never `\*\*Source\*\*:`/,
+  /never\s+`\*\*Source-Issue\*\*:`/,
 ];
+
+/**
+ * The bullet whose deletion caused the regression this key rename exists to undo. create-prd's
+ * --from-meeting writes its OWN `Source` line, and `packages/product/tests/from-meeting-fold.test.js`
+ * asserts this exact phrase survives. Pinned here too, next to the key that must not collide with
+ * it, so the collision is caught by the feature's own suite rather than only by that guard.
+ */
+const FROM_MEETING_SOURCE_BULLET =
+  'add a Source line noting this PRD was drafted from a meeting summary';
 
 /** Each host skill file that must point at the shared skill. */
 const POINTERS = [
@@ -136,14 +157,42 @@ describe('PRD/TRD documents name the issue they answer', () => {
     // truncated vendored copy is indistinguishable from a good one by existence alone.
     const text = read(relPath);
     expect(text).toMatch(/^name: source-issue-reference$/m);
-    expect(text).toMatch(/Never emit `Source:` carrying a placeholder/);
+    expect(text).toMatch(/Never emit `Source-Issue:` carrying a placeholder/);
+  });
+
+  test('create-prd still carries the --from-meeting Source bullet this key must not displace', () => {
+    // The regression that made the key `Source-Issue` rather than `Source`. Asserted here and
+    // not only in from-meeting-fold.test.js, because the defect was introduced by THIS feature
+    // and belongs to this suite: a future edit that reaches for `Source` again fails here first.
+    const text = read(
+      'packages/product/skills/ensemble-create-prd/references/phase-7-output-management.md',
+    );
+    expect(text).toContain(FROM_MEETING_SOURCE_BULLET);
+    // And the two keys coexist in that one file, which is the whole claim.
+    expect(text).toMatch(/`Source-Issue` per the source-issue-reference skill/);
+  });
+
+  test('no host skill or bundled copy tells a writer to emit a bare `Source:` for an issue', () => {
+    // The collision is only fixed if nothing still asks for the old key. A pointer saying
+    // `Source` would send the issue reference back onto the meeting's line, and the suite above
+    // would not see it: that one reads the shared skill, not the hosts.
+    for (const relPath of POINTERS) {
+      const text = read(relPath);
+      const issueKeyLines = text
+        .split('\n')
+        .filter((line) => /source-issue-reference/.test(line));
+      expect(issueKeyLines.length).toBeGreaterThan(0);
+      for (const line of issueKeyLines) {
+        expect(line).not.toMatch(/`Source`(?!-)/);
+      }
+    }
   });
 
   test('mutation proof: dropping the no-invention rule fails the check', () => {
     const text = read(SHARED_SKILL);
-    const rule = /Never emit `Source:` carrying a placeholder/;
+    const rule = /Never emit `Source-Issue:` carrying a placeholder/;
 
-    const weakened = text.replace(rule, 'Emit Source: none when unknown');
+    const weakened = text.replace(rule, 'Emit Source-Issue: none when unknown');
     // Prove the mutation applied and the file is non-trivially sized, so neither a no-op edit
     // nor an empty file passes here.
     expect(weakened).not.toBe(text);
