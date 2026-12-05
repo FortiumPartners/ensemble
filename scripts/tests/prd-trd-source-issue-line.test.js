@@ -92,8 +92,15 @@ const CONTRACT = [
   // `$ARGUMENTS` IS the meeting summary, so scanning it turns `we discussed issue #12` in a
   // transcript into a claim that the PRD answers #12. The step-1 skip is the whole fix, and
   // without this line the skill reads as if scanning a meeting summary were correct.
-  /Under `--from-meeting`, skip step 1 entirely/,
-  /a transcript of what people\s+said, not a statement of what this PRD answers/,
+  /Under `--from-meeting`, resolve nothing: skip the scan and omit `Source-Issue:`/,
+  /a transcript of what people said,\s+not a statement of what this PRD answers/,
+  // The bullet must not offer FOREMAN_TASK_TITLE as a fallback on the meeting path: create-prd
+  // HALTs when --from-meeting and --foreman are combined, so those variables are never set
+  // there. An earlier draft said "start the scan at FOREMAN_TASK_TITLE" and described a branch
+  // that cannot fire.
+  /`--from-meeting` HALTs if combined with\s+`--foreman`/,
+  // The count must match the number of bullets under it. It said "Two" above three.
+  /Three restrictions, all load-bearing/,
 ];
 
 /**
