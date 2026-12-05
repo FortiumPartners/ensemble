@@ -47,7 +47,7 @@ Recognize three spellings:
 | Qualified | `acme/platform#183` | unchanged |
 | Bare | `#183` | unchanged (means this repository) |
 
-Two restrictions, both load-bearing:
+Three restrictions, all load-bearing:
 
 - **A bare `#<N>` counts only in a context that marks it as an issue reference.** Three such
   contexts, and nothing else: the scanned text consists only of issue references; or the number
@@ -57,14 +57,16 @@ Two restrictions, both load-bearing:
   `and` or whitespace — which is what makes `Fixes #183 and #184` resolve to both. A number
   anywhere else is prose, and a product description is full of numbers.
 - **A `/pull/<N>` URL is a pull request, not an issue.** Never accept it.
-- **Under `--from-meeting`, skip step 1 entirely and start the scan at `FOREMAN_TASK_TITLE`.**
-  There `$ARGUMENTS` is the meeting summary or its path, so it is a transcript of what people
-  said, not a statement of what this PRD answers. A summary recording `we discussed issue #12`
+- **Under `--from-meeting`, resolve nothing: skip the scan and omit `Source-Issue:`.** There
+  `$ARGUMENTS` is the meeting summary or its path, so it is a transcript of what people said,
+  not a statement of what this PRD answers. A summary recording `we discussed issue #12`
   satisfies the `issue`-prefix context above, and a pasted issue URL satisfies the URL spelling
   with no context needed at all, so scanning it would emit a `Source-Issue:` for an issue the
-  meeting merely mentioned. That is the invented reference this skill forbids below, reached by
-  a different route: a PRD drafted from a meeting records the meeting on its own `Source` line,
-  and earns a `Source-Issue:` only from a title or description naming the issue deliberately.
+  meeting merely mentioned — the invented reference this skill forbids below, reached by a
+  different route. The other two steps cannot stand in: `--from-meeting` HALTs if combined with
+  `--foreman`, so `FOREMAN_TASK_TITLE` and `FOREMAN_TASK_DESCRIPTION` are never set on this path.
+  A meeting-sourced PRD therefore records the meeting on its own `Source` line and carries no
+  `Source-Issue:` at all, which is the correct outcome rather than a gap.
 
 ## When nothing matches
 
