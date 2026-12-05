@@ -88,6 +88,12 @@ const CONTRACT = [
   // The key is a plain frontmatter line even where surrounding metadata is rendered bold,
   // which is how the --parser-tables mode renders it.
   /never\s+`\*\*Source-Issue\*\*:`/,
+  // The collision has a SECOND half the key rename alone does not fix: under --from-meeting
+  // `$ARGUMENTS` IS the meeting summary, so scanning it turns `we discussed issue #12` in a
+  // transcript into a claim that the PRD answers #12. The step-1 skip is the whole fix, and
+  // without this line the skill reads as if scanning a meeting summary were correct.
+  /Under `--from-meeting`, skip step 1 entirely/,
+  /a transcript of what people\s+said, not a statement of what this PRD answers/,
 ];
 
 /**
