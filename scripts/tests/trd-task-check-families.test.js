@@ -55,13 +55,26 @@ const CONTRACT = [
   /ENSEMBLE_TRD_CHECK_FAMILIES=on/,
   /\*\*Default OFF\.\*\*/,
   /NOT RUN \("switch off"\)/,
-  // 1. NOT RUN is not a pass. Both the statement and the two other reasons.
-  /A NOT RUN is never scored as a pass/i,
-  /NOT RUN \("no task\s+list"\)/,
+  // 1. NOT RUN is not a pass AND not a block. Codex found the first draft asserting the
+  // second half backwards: a NOT RUN "does not let a TRD reach lock-ready", which with the
+  // switch off by default stopped every TRD in the pipeline on a check nobody enabled. Both
+  // directions are pinned, because each alone ships a defect.
+  /A NOT RUN is never scored as a pass, and it never blocks either/i,
+  /It contributes nothing\s+to the Design Readiness scorecard/,
+  /not a satisfied item, not a\s+failed one, absent/,
+  /An unrun check that\s+BLOCKED would be worse here, because the switch is off by default/,
+  /every TRD in the\s+pipeline would stop on a check nobody turned on/,
+  // The gate named must be one that EXISTS: `lock-ready` was invented by the first draft and
+  // appears nowhere else in the repository. Design Readiness is the real scorecard.
+  /Design Readiness/,
+  /NOT RUN\s+\("no task\s+list"\)/,
   /NOT RUN \("no tasks parsed"\)/,
+  // Step 2.2 Synthesis, the only step this check hangs off, is skipped under --collab and
+  // --long-lived. Reported with its own reason rather than silently not happening.
+  /NOT RUN \("collab mode: synthesis step\s+skipped"\)/,
   // The sentence that names the defect class, without which "not a pass" is an assertion
   // nobody can act on.
-  /indistinguishable from a check that found nothing/,
+  /indistinguishable from a check that\s+found nothing/,
   // 2. All six families. One assertion each, so dropping any one fails loudly.
   /Failure, and partial failure/,
   /Which source wins on conflict/,
@@ -113,6 +126,48 @@ describe('TRD task check families', () => {
     expect(read(SHARED_SKILL)).toMatch(/^name: trd-task-check-families$/m);
   });
 
+  test.each([[/lock-ready/], [/lock readiness/], [/reach lock\b/]])(
+    'the shared skill does not claim an effect on %s, a gate nothing implements',
+    (rx) => {
+      // Asserted ABSENT: these names were invented by the first draft and appear nowhere
+      // else in the repository, so a skill claiming they move is prose drift. The version
+      // that claimed it also made every TRD unsatisfiable while the switch stayed off.
+      expect(read(SHARED_SKILL)).not.toMatch(rx);
+    },
+  );
+
+  test('the gate this skill names is one that actually exists in the pipeline', () => {
+    // Keeps the two assertions above from being a mere word ban: the replacement has to be a
+    // real concept, so this fails if that phase file is renamed rather than drifting again.
+    expect(read(SHARED_SKILL)).toMatch(/Design Readiness/);
+    expect(
+      fs.existsSync(
+        path.join(
+          ROOT,
+          'packages/development/skills/ensemble-refine-trd/references',
+          'phase-4-design-readiness-gate-re-score.md',
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  test('mutation proof: re-asserting the blocking claim fails the check', () => {
+    // The specific regression Codex caught. A later edit that "simplifies" the abstain rule
+    // back to a block must go red, so the direction is pinned and not just the wording.
+    const text = read(SHARED_SKILL);
+    const rule = /A NOT RUN is never scored as a pass, and it never blocks either/;
+
+    const reverted = text.replace(
+      rule,
+      'A NOT RUN is never scored as a pass and does not let a TRD reach lock-ready',
+    );
+    expect(reverted).not.toBe(text);
+    expect(reverted).toMatch(/lock-ready/);
+
+    expect(text).toMatch(rule);
+    expect(reverted).not.toMatch(rule);
+  });
+
   test('refine-trd points at the shared skill by name, not by a path', () => {
     const text = read(POINTER);
     expect(text).toMatch(/trd-task-check-families/);
@@ -161,6 +216,11 @@ describe('TRD task check families', () => {
     const text = read(relPath);
     expect(text).toMatch(/^name: trd-task-check-families$/m);
     expect(text).toMatch(/\*\*Default OFF\.\*\*/);
+    // The abstain rule is now the load-bearing one, so the bundles are pinned on it too. A
+    // bundle regenerated before the fix would otherwise satisfy the two lines above while
+    // shipping the claim that stops every TRD in the pipeline.
+    expect(text).toMatch(/never blocks either/);
+    expect(text).not.toMatch(/lock-ready/);
   });
 
   test('the shared skill stays under the 1500-word skill ceiling', () => {

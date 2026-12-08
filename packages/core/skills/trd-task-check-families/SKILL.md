@@ -20,13 +20,19 @@ When it is off, run none of the six families, add nothing to the document, and r
 Check families: NOT RUN ("switch off")
 ```
 
-**A NOT RUN is never scored as a pass.** It does not count toward Design Readiness and it
-does not let a TRD reach lock-ready on the strength of a check that never ran. Report the
-same shape with its own reason wherever the check cannot run at all — `NOT RUN ("no task
-list")` when the TRD has no `## Master Task List`, `NOT RUN ("no tasks parsed")` when the
-list is there but yields no `TRD-NNN`. A check that silently reports nothing is
-indistinguishable from a check that found nothing, and the second is a claim about the
-document.
+**A NOT RUN is never scored as a pass, and it never blocks either.** It contributes nothing
+to the Design Readiness scorecard that `refine-trd` re-scores: not a satisfied item, not a
+failed one, absent, and named in the report as absent. Both halves are load-bearing. An
+unrun check scored as satisfied is this repository's signature defect. An unrun check that
+BLOCKED would be worse here, because the switch is off by default: every TRD in the
+pipeline would stop on a check nobody turned on. It abstains, visibly.
+
+Report the same shape with its own reason wherever the check cannot run at all — `NOT RUN
+("no task list")` when the TRD has no `## Master Task List`, `NOT RUN ("no tasks parsed")`
+when the list is there but yields no `TRD-NNN`, and `NOT RUN ("collab mode: synthesis step
+skipped")` under `--collab` or `--long-lived`, where the step this check hangs off does not
+execute at all. A check that silently reports nothing is indistinguishable from a check that
+found nothing, and the second is a claim about the document.
 
 ## The six families
 

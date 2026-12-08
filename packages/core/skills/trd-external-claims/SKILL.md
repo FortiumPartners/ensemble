@@ -1,6 +1,6 @@
 ---
 name: trd-external-claims
-description: Verify every TRD statement about an outside API, library behaviour or another repository's contract with a read-only probe, or mark it UNVERIFIED in place and list it in the lock readiness report. Use when refining a TRD, so a design is not built on a filter or field the upstream service does not have.
+description: Verify every TRD statement about an outside API, library behaviour or another repository's contract with a read-only probe, or mark it UNVERIFIED in place and carry it into the Design Readiness re-score. Use when refining a TRD, so a design is not built on a filter or field the upstream service does not have.
 ---
 
 # trd-external-claims
@@ -19,10 +19,22 @@ mark nothing, and report:
 External claims: NOT RUN ("switch off")
 ```
 
-**A NOT RUN is never scored as a pass.** It does not count toward Design Readiness and it
-does not let a TRD reach lock-ready. Same shape with its own reason where the check cannot
-run: `NOT RUN ("no external claims found")` when the scan found none, which is a different
-statement from having verified them.
+**A NOT RUN is never scored as a pass, and it never blocks either.** It contributes nothing
+to the Design Readiness scorecard that `refine-trd` re-scores: not a satisfied item, not a
+failed one, absent, and named in the report as absent. An unrun check that blocked would
+make the default-off switch stop every TRD in the pipeline, and an unrun check that passed
+is this repository's signature defect. Neither: it abstains, visibly.
+
+Same shape with its own reason wherever the check cannot run — `NOT RUN ("no credentials
+for any probe")`, and `NOT RUN ("collab mode: synthesis step skipped")` under `--collab` or
+`--long-lived`, where the step this check hangs off does not execute at all.
+
+**A scan that ran and matched no claims is not a NOT RUN.** It is a completed check with an
+empty result, and it reports as `0 found` — which reaches readiness as satisfied, because a
+TRD that asserts nothing about the outside world has nothing left to verify. Three
+renderings that must never collapse into each other: `NOT RUN (<reason>)` for a check that
+did not run, `0 found` for one that ran and matched nothing, and `11 found, 11 verified` for
+one that checked and cleared them.
 
 ## What counts as a claim
 
@@ -67,13 +79,13 @@ Every claim ends in exactly one, written in place next to the claim:
   showed, and name the probe the same way. Do not delete the claim silently: the design
   built on it may need revisiting, and a reader has to see that it moved.
 - **UNVERIFIED.** Marked in place as `[UNVERIFIED: <claim> -- <why it could not be probed>]`,
-  and listed in the lock readiness report. The reason is specific: no credential, no public
-  schema, needs a running instance. "Could not verify" is not a reason.
+  and carried into the Design Readiness re-score as an open item. The reason is specific: no
+  credential, no public schema, needs a running instance. "Could not verify" is not a reason.
 
-**UNVERIFIED does not block the lock on its own, and it is never silent.** A TRD may lock
-carrying marked claims, because some genuinely cannot be probed from here. What it may not
-do is lock carrying claims nobody looked at, which is why the readiness report lists every
-marked one and the count of probed ones beside it.
+**UNVERIFIED does not block the TRD on its own, and it is never silent.** A TRD may reach
+Design Readiness carrying marked claims, because some genuinely cannot be probed from here.
+What it may not do is pass carrying claims nobody looked at, which is why the report lists
+every marked one and the count of probed ones beside it.
 
 ## What the report says
 
@@ -84,5 +96,6 @@ External claims: 11 found, 8 verified, 1 corrected, 2 UNVERIFIED
 ```
 
 A found-count beside the verified-count, so a scan that found nothing cannot read like a
-document with nothing to check. Where the found-count is zero, that is the
-`NOT RUN ("no external claims found")` case above and it reports as such.
+document with nothing to check. Where the found-count is zero the line reads
+`External claims: 0 found` — the completed-and-empty case above, which is satisfied and is
+still not spelled the way an unrun check is spelled.

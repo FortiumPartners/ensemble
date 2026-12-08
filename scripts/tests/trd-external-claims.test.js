@@ -43,11 +43,32 @@ const CONTRACT = [
   /ENSEMBLE_TRD_EXTERNAL_CLAIMS=on/,
   /\*\*Default OFF\.\*\*/,
   /NOT RUN \("switch off"\)/,
-  /A NOT RUN is never scored as a pass/i,
-  // 1. Zero-found is its own outcome, not a clean one.
-  /NOT RUN \("no external claims found"\)/,
-  /which is a different\s+statement from having verified them/,
+  /A NOT RUN is never scored as a pass, and it never blocks either/i,
+  // 0b. A NOT RUN ABSTAINS. Codex found the original wording asserted the opposite -- that a
+  // NOT RUN "does not let a TRD reach lock-ready" -- which, with the switch off by default,
+  // blocked every TRD in the pipeline on a check nobody had turned on. Both directions are
+  // pinned here because each alone is a defect: scored-as-pass is this repo's signature
+  // failure, and scored-as-block is a pipeline stop.
+  /It contributes nothing\s+to the Design Readiness scorecard/,
+  /not a satisfied item, not a\s+failed one, absent/,
+  /an unrun check that blocked would\s+make the default-off switch stop every TRD in the pipeline/i,
+  // The gate named must be one that EXISTS. `lock-ready` and `lock readiness report` were
+  // invented by the first draft of this skill and appear nowhere else in the repository; the
+  // real gate is the Design Readiness scorecard, re-scored in refine-trd's phase 4. A test
+  // that only checked for "a gate name" would have passed the invented one.
+  /Design Readiness/,
+  // 1. THREE renderings that must never collapse: unrun, ran-and-empty, ran-and-cleared. The
+  // first draft spelled ran-and-empty as a NOT RUN, which made an inapplicable check
+  // indistinguishable from an unrun one AND (with the old blocking claim) unsatisfiable.
+  /\*\*A scan that ran and matched no claims is not a NOT RUN\.\*\*/,
+  /It is a completed check with an\s+empty result/,
+  /which reaches readiness as satisfied/,
+  /Three\s+renderings that must never collapse into each other/,
+  /External claims: 0 found/,
   /a scan that found nothing cannot read like a\s+document with nothing to check/,
+  // The collab gap: Step 2.2 Synthesis, the only step this check hangs off, is skipped under
+  // --collab/--long-lived. Reported as its own NOT RUN reason rather than left silent.
+  /NOT RUN \("collab mode: synthesis step skipped"\)/,
   // What is and is not a claim -- the decision/claim boundary, with the worked pair that
   // makes it usable. Without it the check either scans everything or nothing.
   /"We will retry three times" is a decision/,
@@ -70,10 +91,18 @@ const CONTRACT = [
   /"Could not verify" is not a reason/,
   // A corrected claim is not deleted: the design built on it may need revisiting.
   /Do not delete the claim silently/,
-  // The lock rule, both halves.
-  /A TRD may lock\s+carrying marked claims/,
-  /it may not\s+do is lock carrying claims nobody looked at/,
+  // The readiness rule, both halves.
+  /A TRD may reach\s+Design Readiness carrying marked claims/,
+  /What it may not\s+do is pass carrying claims nobody looked at/,
 ];
+
+/**
+ * Names the first draft invented and asserted an effect on. Nothing in the repository
+ * implements them, so a skill promising they move is prose drift -- and the version that
+ * promised it also made every TRD unsatisfiable. Asserted ABSENT so a later edit cannot
+ * reintroduce the vocabulary.
+ */
+const INVENTED_GATE_NAMES = [/lock-ready/, /lock readiness/, /reach lock\b/];
 
 function read(relPath) {
   const file = path.join(ROOT, relPath);
@@ -96,6 +125,30 @@ describe('TRD external claim verification', () => {
 
   test('the shared skill declares the name the pointer resolves', () => {
     expect(read(SHARED_SKILL)).toMatch(/^name: trd-external-claims$/m);
+  });
+
+  test.each(INVENTED_GATE_NAMES.map((rx) => [String(rx), rx]))(
+    'the shared skill does not claim an effect on %s, a gate nothing implements',
+    (_label, rx) => {
+      expect(read(SHARED_SKILL)).not.toMatch(rx);
+    },
+  );
+
+  test('the gate this skill names is one that actually exists in the pipeline', () => {
+    // The guard that makes the two assertions above more than a word ban: the replacement
+    // must be a real concept. Design Readiness has its own refine-trd phase file, so this
+    // fails if that phase is renamed or removed rather than silently drifting again.
+    const skill = read(SHARED_SKILL);
+    expect(skill).toMatch(/Design Readiness/);
+    expect(
+      fs.existsSync(
+        path.join(
+          ROOT,
+          'packages/development/skills/ensemble-refine-trd/references',
+          'phase-4-design-readiness-gate-re-score.md',
+        ),
+      ),
+    ).toBe(true);
   });
 
   test('refine-trd points at the shared skill by name, not by a path', () => {
@@ -126,6 +179,10 @@ describe('TRD external claim verification', () => {
     const text = read(relPath);
     expect(text).toMatch(/^name: trd-external-claims$/m);
     expect(text).toMatch(/\*\*Reproduction may not provision\.\*\*/);
+    // Same reason as the sibling suite: a bundle regenerated before the abstain fix would
+    // satisfy the two lines above while shipping the claim that no TRD can ever satisfy.
+    expect(text).toMatch(/never blocks either/);
+    expect(text).not.toMatch(/lock readiness|lock-ready/);
   });
 
   test('the shared skill stays under the 1500-word skill ceiling', () => {
