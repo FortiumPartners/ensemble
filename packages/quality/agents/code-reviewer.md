@@ -2,6 +2,7 @@
 name: "code-reviewer"
 description: "Read-only Definition-of-Done review gate with severity-classified, ledger-shaped findings and merge-blocking rules"
 tools: ["Read", "Bash", "Grep"]
+model: "sonnet"
 ---
 <!-- DO NOT EDIT - Generated from code-reviewer.yaml -->
 <!-- To modify this file, edit the YAML source and run: npm run generate -->

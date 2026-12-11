@@ -4,7 +4,7 @@ metadata:
   version: 1.0.0
   lastUpdated: "2026-08-18"
   category: specialist
-  model: high
+  model: medium
   tools:
     - Read
     - Write

@@ -2,6 +2,7 @@
 name: "advisor"
 description: "Monitor active implementation to detect shortcuts, ensure the best solution is implemented rather than the fastest path, and intervene when an agent is silently bypassing requirements."
 tools: ["Read", "Write", "Edit", "Grep", "Glob", "Bash", "Task"]
+model: "sonnet"
 ---
 <!-- DO NOT EDIT - Generated from advisor.yaml -->
 <!-- To modify this file, edit the YAML source and run: npm run generate -->

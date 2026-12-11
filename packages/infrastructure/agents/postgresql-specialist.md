@@ -2,6 +2,7 @@
 name: "postgresql-specialist"
 description: "PostgreSQL database administration, SQL optimization, and schema management specialist with deep PostgreSQL expertise and seamless integration with the Claude Code agent ecosystem"
 tools: ["Read", "Write", "Edit", "Bash"]
+model: "sonnet"
 ---
 <!-- DO NOT EDIT - Generated from postgresql-specialist.yaml -->
 <!-- To modify this file, edit the YAML source and run: npm run generate -->

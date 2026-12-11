@@ -77,9 +77,16 @@ function main() {
   for (const filePath of yamlFiles) {
     const content = fs.readFileSync(filePath, 'utf8');
     const modelValue = extractModelValue(content);
-    if (!modelValue) continue; // No model field — not an error
+    const relPath = path.relative(ROOT, filePath);
+    if (!modelValue) {
+      // An agent without a tier inherits the parent session's model (often
+      // Opus). Commands may omit it; agents may not.
+      if (path.basename(path.dirname(filePath)) === 'agents') {
+        errors.push(`${relPath}: missing model: (agents must declare high, medium, or low)`);
+      }
+      continue;
+    }
     if (!VALID_VALUES.has(modelValue)) {
-      const relPath = path.relative(ROOT, filePath);
       errors.push(`${relPath}: model: ${modelValue} (not a valid tier — use high, medium, or low)`);
     }
   }

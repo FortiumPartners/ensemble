@@ -2,6 +2,7 @@
 name: "documentation-specialist"
 description: "Technical documentation, API docs, guides, and examples"
 tools: ["Read", "Write", "Edit", "Bash"]
+model: "sonnet"
 ---
 <!-- DO NOT EDIT - Generated from documentation-specialist.yaml -->
 <!-- To modify this file, edit the YAML source and run: npm run generate -->

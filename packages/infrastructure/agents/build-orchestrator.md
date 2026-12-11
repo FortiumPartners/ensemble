@@ -2,6 +2,7 @@
 name: "build-orchestrator"
 description: "Build system orchestrator managing CI/CD pipeline optimization, artifact creation, dependency management, and build automation across all environments."
 tools: ["Read", "Write", "Edit", "Bash"]
+model: "sonnet"
 ---
 <!-- DO NOT EDIT - Generated from build-orchestrator.yaml -->
 <!-- To modify this file, edit the YAML source and run: npm run generate -->

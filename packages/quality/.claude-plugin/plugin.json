@@ -1,6 +1,6 @@
 {
   "name": "ensemble-quality",
-  "version": "6.0.2",
+  "version": "6.0.3",
   "description": "Quality assurance, code review, and DoD enforcement",
   "author": {
     "name": "Sunstone Partners",
@@ -15,7 +15,9 @@
     "testing",
     "ensemble"
   ],
-  "dependencies": ["ensemble-core"],
+  "dependencies": [
+    "ensemble-core"
+  ],
   "commands": "./commands",
   "skills": "./skills",
   "agents": [

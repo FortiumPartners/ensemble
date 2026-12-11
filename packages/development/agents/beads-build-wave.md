@@ -2,6 +2,7 @@
 name: "beads-build-wave"
 description: "Depth-1 wave-runner subagent for /ensemble:beads-build. Runs exactly ONE scheduling wave by executing the ensemble:beads-build-wave command, then emits the single-line JSON summary its caller's loop reads."
 tools: ["Read", "Write", "Edit", "Bash", "Grep", "Glob", "Task", "Skill"]
+model: "sonnet"
 ---
 <!-- DO NOT EDIT - Generated from beads-build-wave.yaml -->
 <!-- To modify this file, edit the YAML source and run: npm run generate -->
