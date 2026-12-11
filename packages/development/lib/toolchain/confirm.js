@@ -18,9 +18,11 @@
  *
  * | Runtime | Session-id variable | Notes |
  * |---|---|---|
- * | Claude Code | `CLAUDE_SESSION_ID` | Confirmed: `docs/guides/environment-variables.md`'s
- * |   |   | "Injected by Claude Code" section documents it as injected automatically into every
- * |   |   | process. The one real, confirmed host session variable in this repo today. |
+ * | Claude Code | `CLAUDE_CODE_SESSION_ID` | Set in every Bash tool process, so it is inherited by
+ * |   |   | `toolchain-cli`. Delegated commands in one session share it, which is what lets their
+ * |   |   | own preflights (each with its own run id) find what the session already confirmed
+ * |   |   | (br-rb7u). The name originally recorded here, `CLAUDE_SESSION_ID`, is never set by
+ * |   |   | Claude Code; it is still read, ahead of `CLAUDE_CODE_SESSION_ID`, for callers that set it. |
  * | Ensemble (canonical) | `ENSEMBLE_SESSION_ID` | NOT currently set by any runtime integration
  * |   |   | in this repo (grep across the repo finds it referenced only in this TRD's own task
  * |   |   | prose, never produced by code). Reserved as the highest-precedence lookup below so
@@ -51,7 +53,8 @@
  * ## Fallback precedence chain
  *
  * `resolveSessionKey(ctx)`: `ctx.env.ENSEMBLE_SESSION_ID` (a valid candidate per "Session-key
- * validation" below) -> else `ctx.env.CLAUDE_SESSION_ID` (same validation) -> else `null`.
+ * validation" below) -> else `ctx.env.CLAUDE_SESSION_ID` -> else `ctx.env.CLAUDE_CODE_SESSION_ID`
+ * (same validation for each) -> else `null`.
  * Callers (`confirmStatus`/`recordConfirmation`, via the internal `effectiveSessionKey` helper
  * below) then fall back to `ctx.runId` (also validated) when `resolveSessionKey` returns
  * `null`; when BOTH are absent or invalid, `effectiveSessionKey` returns `null` and callers
@@ -60,7 +63,8 @@
  *
  * ## Session-key validation
  *
- * Every raw candidate (`ENSEMBLE_SESSION_ID`, `CLAUDE_SESSION_ID`, `ctx.runId`) is checked by
+ * Every raw candidate (`ENSEMBLE_SESSION_ID`, `CLAUDE_SESSION_ID`, `CLAUDE_CODE_SESSION_ID`,
+ * `ctx.runId`) is checked by
  * `isValidSessionKeyCandidate` before use as a session key: it must be a non-empty string, at
  * most `MAX_SESSION_KEY_LENGTH` characters, and contain no NUL byte. A candidate failing this
  * is treated exactly like an absent one (never thrown, never used) -- it is still eventually
@@ -76,7 +80,7 @@
  * reason: 'NO_CONFIRM_KEY', adapter, source, ...(allowlist pass-through)}` -- always
  * unconfirmed, never `confirmed: true`. `recordConfirmation` writes nothing and throws an
  * `Error` with `.code === 'CONFIRM_KEY_REQUIRED'` naming the two ways to supply a key (set
- * `ENSEMBLE_SESSION_ID`/`CLAUDE_SESSION_ID`, or pass `--run-id`).
+ * `ENSEMBLE_SESSION_ID`/`CLAUDE_SESSION_ID`/`CLAUDE_CODE_SESSION_ID`, or pass `--run-id`).
  *
  * ## Unknown-selection rejection
  *
@@ -158,7 +162,7 @@ const MAX_SESSION_KEY_LENGTH = 512;
 
 /**
  * Whether `value` is usable as a session-key candidate (raw `ENSEMBLE_SESSION_ID`/
- * `CLAUDE_SESSION_ID`/`ctx.runId`, before hashing): a non-empty string, at most
+ * `CLAUDE_SESSION_ID`/`CLAUDE_CODE_SESSION_ID`/`ctx.runId`, before hashing): a non-empty string, at most
  * `MAX_SESSION_KEY_LENGTH` characters, containing no NUL byte. See this file's header
  * "Session-key validation" section -- this is a defensive input-shape check, not a
  * path-traversal defense (every candidate is hashed before it ever reaches a filename).
@@ -176,8 +180,8 @@ function isValidSessionKeyCandidate(value) {
 }
 
 /**
- * The canonical Ensemble session id, then Claude Code's injected session id, then `null` when
- * neither is set or valid (see this file's header spike table/fallback-chain/session-key
+ * The canonical Ensemble session id, then `CLAUDE_SESSION_ID`, then the session id Claude Code
+ * actually injects (`CLAUDE_CODE_SESSION_ID`), then `null` when none is set or valid (see this file's header spike table/fallback-chain/session-key
  * validation sections). A candidate failing `isValidSessionKeyCandidate` (absurd length, a NUL
  * byte) is treated exactly like an absent one -- never thrown, never used.
  *
@@ -191,6 +195,9 @@ function resolveSessionKey(ctx) {
   }
   if (isValidSessionKeyCandidate(env.CLAUDE_SESSION_ID)) {
     return env.CLAUDE_SESSION_ID;
+  }
+  if (isValidSessionKeyCandidate(env.CLAUDE_CODE_SESSION_ID)) {
+    return env.CLAUDE_CODE_SESSION_ID;
   }
   return null;
 }
@@ -428,7 +435,7 @@ function recordConfirmation(category, ctx = {}) {
   if (sessionKey === null) {
     const error = new Error(
       `recordConfirmation: no session id or run id available to key this confirmation for ` +
-        `category '${category}'; set ENSEMBLE_SESSION_ID/CLAUDE_SESSION_ID, or pass --run-id`
+        `category '${category}'; set ENSEMBLE_SESSION_ID/CLAUDE_SESSION_ID/CLAUDE_CODE_SESSION_ID, or pass --run-id`
     );
     error.code = 'CONFIRM_KEY_REQUIRED';
     throw error;

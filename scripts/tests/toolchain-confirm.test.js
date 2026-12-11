@@ -290,6 +290,7 @@ describe('production wiring: toolchain-cli run uses the real confirmStatus via i
     'ENSEMBLE_NON_INTERACTIVE',
     'FOREMAN_TASK_TITLE',
     'CLAUDE_SESSION_ID',
+    'CLAUDE_CODE_SESSION_ID',
     'ENSEMBLE_SESSION_ID',
     'XDG_CONFIG_HOME',
     'ENSEMBLE_PR_BACKEND',
@@ -954,6 +955,49 @@ describe('Session-key validation (PR 4 review Finding 3): NUL bytes and absurd l
   });
 });
 
+/**
+ * br-rb7u: Claude Code sets CLAUDE_CODE_SESSION_ID, never CLAUDE_SESSION_ID, so every Claude Code
+ * confirmation fell back to the run id and a delegated command (its own preflight, its own run id)
+ * re-asked for what the session had already confirmed.
+ */
+describe('CLAUDE_CODE_SESSION_ID (br-rb7u): the variable Claude Code actually sets is a session key', () => {
+  const base = { sideEffect: true, adapter: 'fixture-tracker', source: 'project' };
+
+  test('a confirmation recorded under one run id is found under another run id in the same Claude Code session', () => {
+    const projectRoot = mkTempDir('confirm-claude-code-session-');
+    const env = { CLAUDE_CODE_SESSION_ID: 'claude-code-session-1' };
+    expect(recordConfirmation('tracker', { ...base, projectRoot, env, runId: 'run-a' })).toEqual({ confirmed: true });
+    expect(confirmStatus('tracker', { ...base, projectRoot, env, runId: 'run-b' })).toEqual({ confirmed: true });
+    expect(
+      confirmStatus('tracker', { ...base, projectRoot, env: { CLAUDE_CODE_SESSION_ID: 'another-session' }, runId: 'run-b' })
+        .confirmed
+    ).toBe(false);
+  });
+
+  test.each([
+    ['ENSEMBLE_SESSION_ID', 'ensemble-session'],
+    ['CLAUDE_SESSION_ID', 'claude-session']
+  ])('%s keeps precedence over CLAUDE_CODE_SESSION_ID', (name, value) => {
+    const projectRoot = mkTempDir('confirm-claude-code-precedence-');
+    const both = { [name]: value, CLAUDE_CODE_SESSION_ID: 'claude-code-session' };
+    recordConfirmation('tracker', { ...base, projectRoot, env: both });
+    expect(confirmStatus('tracker', { ...base, projectRoot, env: { [name]: value } }).confirmed).toBe(true);
+    expect(
+      confirmStatus('tracker', { ...base, projectRoot, env: { CLAUDE_CODE_SESSION_ID: 'claude-code-session' } }).confirmed
+    ).toBe(false);
+  });
+
+  test.each([['a NUL byte', 'abc\u0000def'], ['an oversized value', 'x'.repeat(5000)]])(
+    'a CLAUDE_CODE_SESSION_ID with %s is ignored: with no run id the result is NO_CONFIRM_KEY',
+    (_label, value) => {
+      const projectRoot = mkTempDir('confirm-claude-code-invalid-');
+      expect(confirmStatus('tracker', { ...base, projectRoot, env: { CLAUDE_CODE_SESSION_ID: value } }).reason).toBe(
+        'NO_CONFIRM_KEY'
+      );
+    }
+  );
+});
+
 describe('mutation-proof branches: Finding 3 (keyless rejection, unknown-selection rejection, session-key validation)', () => {
   test("restoring the old 'no-session' shared bucket makes two UNRELATED keyless record/status calls collide, even though the real (unmutated) code refuses to record anything keyless at all", () => {
     const mutantRoot = makeMutantToolchainRoot();
@@ -1075,13 +1119,11 @@ describe('mutation-proof branches: Finding 3 (keyless rejection, unknown-selecti
       const needle =
         '  if (isValidSessionKeyCandidate(env.CLAUDE_SESSION_ID)) {\n' +
         '    return env.CLAUDE_SESSION_ID;\n' +
-        '  }\n' +
-        '  return null;';
+        '  }\n';
       const replacement =
         "  if (typeof env.CLAUDE_SESSION_ID === 'string' && env.CLAUDE_SESSION_ID !== '') {\n" +
         '    return env.CLAUDE_SESSION_ID;\n' +
-        '  }\n' +
-        '  return null;';
+        '  }\n';
       const mutated = mutateAndRequire(mutantRoot.confirmPath, needle, replacement);
 
       const projectRoot = mkTempDir('confirm-mutant-session-length-');
