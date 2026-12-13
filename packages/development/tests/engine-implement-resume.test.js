@@ -246,6 +246,32 @@ describe('the working-tree gate', () => {
     );
   });
 
+  // br-95it: repos that attach PRDs and TRDs to a work item instead of committing them keep the
+  // drafts create-prd/create-trd write as untracked files. They are the run's input, not dirt.
+  test('untracked PRD and TRD drafts are not dirt: a fresh run proceeds', () => {
+    const fx = trdRepo();
+    fs.mkdirSync(path.join(fx.root, 'docs', 'PRD'), { recursive: true });
+    fs.writeFileSync(path.join(fx.root, 'docs', 'PRD', 'widget-engine.md'), '# PRD\n');
+    fs.writeFileSync(path.join(fx.root, 'docs', 'TRD', 'other-feature.md'), '# TRD\n');
+    const { envelope, exitCode } = run(fx, []);
+
+    expect(exitCode).toBe(0);
+    expect(envelope.status).toBe('OK');
+    expect(envelope.data.WORKTREE_DIRTY).toBe(false);
+  });
+
+  test.each([
+    ['an edit to a tracked TRD', { 'docs/TRD/other-feature.md': '# TRD\n' }, 'docs/TRD/other-feature.md', '# edited\n'],
+    ['an untracked file outside docs/PRD and docs/TRD', {}, 'docs/notes.md', 'notes\n'],
+  ])('%s is still dirt', (_label, files, dirtyPath, content) => {
+    const fx = trdRepo({ files });
+    fs.writeFileSync(path.join(fx.root, dirtyPath), content);
+    const { envelope } = run(fx, []);
+
+    expect(envelope.status).toBe('REFUSED');
+    expect(envelope.error.details.WORKTREE_STATUS).toEqual([dirtyPath]);
+  });
+
   test('a dirty tree on a fresh run is byte-identical afterwards', () => {
     const fx = trdRepo();
     fs.writeFileSync(path.join(fx.root, 'README.md'), 'edited\n');

@@ -41,7 +41,7 @@ Verify git-town is installed and the working directory is clean; resolve branchi
 - Set BRANCHING_STRATEGY=RESOLVE_SDLC_RESULT.branchingStrategy.strategy. Both BRANCHING_STRATEGY and PR_BACKEND are re-resolved fresh on every invocation, including resumed epics, and are read by later Preflight/Execute/Quality-Gate/Completion steps in this file — never cached across sessions.
 - If RESOLVE_SDLC_RESULT.consolidatedMessage is non-null: print it. If it is null (the pure-default case — git-town configured and remote is GitHub): print nothing new at all, matching today's exact output for existing git-town+GitHub users.
 - This command never creates or switches branches (the caller or user owns that), so it issues no branching-tool command under any BRANCHING_STRATEGY.
-- Run: node "$TOOLCHAIN_CLI" run workflow.status and capture its changed-path list (data.files) minus every beads-only .beads/ path as WORKTREE_STATUS. Do NOT decide on it here: the clean-tree gate runs in Epic Discovery (Preflight step 4), because a dirty tree is only a fault on a fresh run, not a resume. .beads/ is tracker-owned state (see docs/guides/beads-tracked-export.md).
+- Run: node "$TOOLCHAIN_CLI" run workflow.status and capture its changed-path list (data.files) minus beads-only .beads/ paths and untracked (`??`) docs/PRD/, docs/TRD/ entries as WORKTREE_STATUS. Do NOT decide on it here: the clean-tree gate runs in Epic Discovery (Preflight step 4), because a dirty tree is only a fault on a fresh run, not a resume. .beads/ is tracker-owned state (see docs/guides/beads-tracked-export.md).
 
 #### Step 1.4: Epic Discovery
 

@@ -14,8 +14,10 @@
  * frontmatter of the TRD being processed (`implement branch --apply` writes it, and the next
  * `implement next` call would otherwise refuse the very change the previous step made): only that
  * file, differing from HEAD in that strictly shaped block and nowhere else, with a branch name that
- * is empty or the branch now checked out. Nothing else is filtered -- the gate exists to stop
- * a build on top of uncommitted work.
+ * is empty or the branch now checked out. Nor are untracked PRD/TRD drafts under `docs/PRD/` and
+ * `docs/TRD/`: repos that attach plan documents to a work item never commit them, and they are
+ * the run's input (br-95it). Nothing else is filtered -- the gate exists to stop a build on top
+ * of uncommitted work.
  *
  * An unreadable status is `UNAVAILABLE`, never "clean": a gate that passes when it cannot see the
  * tree is a check that cannot fail (Constitution Rule 7).
@@ -36,6 +38,12 @@ const CHOICES_KEY = 'ensemble_implement_trd_beads';
 
 /** The tracker-owned directory whose churn is expected during a run. */
 const TRACKER_DIR = '.beads';
+
+/**
+ * Where create-prd and create-trd write their drafts. Repos that attach PRDs and TRDs to a work
+ * item instead of committing them keep these drafts untracked for good (br-95it).
+ */
+const PLAN_DOC_DIRS = ['docs/PRD/', 'docs/TRD/'];
 
 /**
  * The paths a porcelain line names. `XY path` for an ordinary entry; `XY old -> new` for a
@@ -91,6 +99,18 @@ function isTrackerOwned(line) {
   const paths = pathsOfLine(line);
   if (paths.length === 0) return false;
   return paths.every(entry => entry === TRACKER_DIR || entry.startsWith(`${TRACKER_DIR}/`));
+}
+
+/**
+ * True for an untracked (`??`) PRD or TRD draft: a file under `docs/PRD/` or `docs/TRD/`, or one of
+ * those directories when git collapses it to a single entry because nothing in it is tracked. Only
+ * untracked entries: an edit to a tracked plan doc is still the owner's work. A wholly untracked
+ * `docs/` is still dirt, since it can hold anything.
+ */
+function isUntrackedPlanDoc(line) {
+  if (!line.startsWith('?? ')) return false;
+  const paths = pathsOfLine(line);
+  return paths.length === 1 && PLAN_DOC_DIRS.some(dir => paths[0].startsWith(dir));
 }
 
 /**
@@ -211,7 +231,10 @@ function readWorktree(call, options = {}) {
   }
   const kept = files
     .map(line => String(line))
-    .filter(line => !isTrackerOwned(line) && !isEngineChoicesWrite(call, line, options.trdPath))
+    .filter(
+      line =>
+        !isTrackerOwned(line) && !isUntrackedPlanDoc(line) && !isEngineChoicesWrite(call, line, options.trdPath)
+    )
     .map(line => pathsOfLine(line).join(' -> '));
   return { dirty: kept.length > 0, files: kept };
 }
