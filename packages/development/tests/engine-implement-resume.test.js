@@ -582,6 +582,23 @@ describe('the staleness gate', () => {
     );
   });
 
+  // br-4llt: scaffolding the TRD's beads rewrites the tracked export, so every first build after a
+  // scaffold found one "newer source file" and asked for a refine-trd that had nothing to refine.
+  test('a newer tracker export under .beads/ is not drift', () => {
+    const fx = trdRepo({ files: { '.beads/issues.jsonl': '{}\n' } });
+    const tracked = trackedPaths(fx.root);
+    expect(tracked).toContain('.beads/issues.jsonl');
+    setMtimes(fx.root, NOW - 3600 * 100, tracked);
+    setMtimes(fx.root, NOW - 3600 * 2, ['docs/TRD/widget-engine.md']);
+    setMtimes(fx.root, NOW - 60, ['.beads/issues.jsonl']);
+
+    const { envelope, exitCode } = run(fx, [], { now: NOW });
+
+    expect(exitCode).toBe(0);
+    expect(envelope.data.STALENESS.stale).toBe(false);
+    expect(envelope.data.STALENESS.newerCount).toBe(0);
+  });
+
   test('a current TRD passes the gate', () => {
     const fx = trdRepo();
     const tracked = trackedPaths(fx.root);

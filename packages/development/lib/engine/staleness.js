@@ -14,12 +14,13 @@
  */
 
 /**
- * The generated artifacts whose churn is not meaningful drift (SG:103-112). A constant, not
+ * The generated artifacts whose churn is not meaningful drift (SG:103-112), plus the tracker's own
+ * `.beads/` export, which scaffolding a TRD's beads rewrites (br-4llt). A constant, not
  * policy: the TRD-005 policy schema holds scalars and short table keys, not path patterns, and a
  * repository that renames these trees changes the generator, not a gate's threshold.
  */
 const GENERATED_PATH_RE =
-  /^packages\/[^/]+\/commands\/ensemble\/|^packages\/pi\/prompts\/|^packages\/codex\/\.codex\//;
+  /^packages\/[^/]+\/commands\/ensemble\/|^packages\/pi\/prompts\/|^packages\/codex\/\.codex\/|^\.beads\//;
 
 /** How many newer files the message names before it summarises the rest (SG:155-158). */
 const NEWER_LIST_LIMIT = 10;
