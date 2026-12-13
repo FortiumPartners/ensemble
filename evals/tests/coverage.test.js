@@ -34,7 +34,7 @@ describe('TRD-017 coverage', () => {
   test('Scenario: every skill once, one status', () => {
     skill('core', 'alpha'); skill('core', 'beta'); skill('dev', 'gamma'); skill('dev', 'delta');
     // generated and aggregate packages are not source: their copies must not appear
-    skill('full', 'alpha'); skill('pi', 'gamma'); skill('codex', 'zeta');
+    skill('full', 'alpha'); skill('pi', 'gamma'); skill('codex', 'zeta'); skill('opencode', 'beta'); skill('skills', 'delta');
     evalFor('alpha');
     exemptions({ beta: 'loaded by a resolver, not invoked by name' });
     const c = run();
