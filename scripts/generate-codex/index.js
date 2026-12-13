@@ -349,10 +349,10 @@ function copyAdapterSkills({ dryRun, verbose, packagesDir = PACKAGES_DIR, output
       copyFile(adapterYaml, path.join(outputDir, 'skills', adapterName, 'adapter.yaml'), dryRun, verbose);
     }
 
-    // In-process work-graph module the manifest points at (`module: work-graph-module.js`).
-    const moduleJs = path.join(adapterDir, 'work-graph-module.js');
-    if (fs.existsSync(moduleJs)) {
-      copyFile(moduleJs, path.join(outputDir, 'skills', adapterName, 'work-graph-module.js'), dryRun, verbose);
+    // Scripts the manifest runs: an in-process work-graph module (`module: work-graph-module.js`)
+    // or a script it calls through `${ADAPTER_DIR}` (adapter-dotnet's run-test.js).
+    for (const name of fs.readdirSync(adapterDir).filter((file) => file.endsWith('.js'))) {
+      copyFile(path.join(adapterDir, name), path.join(outputDir, 'skills', adapterName, name), dryRun, verbose);
     }
   }
 

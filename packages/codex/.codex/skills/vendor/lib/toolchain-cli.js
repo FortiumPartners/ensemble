@@ -577,6 +577,7 @@ async function run(ctx = {}, positionals = [], parsed = {}) {
         source,
         timeouts: projectTimeouts,
         projectRoot,
+        adapterDir: loaded.dir,
         execFileOptions: { cwd: projectRoot }
       });
 

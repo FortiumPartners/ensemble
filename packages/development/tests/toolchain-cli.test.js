@@ -1191,12 +1191,14 @@ describe('detection-selected adapter works end to end through preflight/run/conf
           "        source,\n" +
           "        timeouts: projectTimeouts,\n" +
           "        projectRoot,\n" +
+          "        adapterDir: loaded.dir,\n" +
           "        execFileOptions: { cwd: projectRoot }\n" +
           "      });";
         const replacement =
           "    : await runCapability(loaded.manifest, capability, args, {\n" +
           "        timeouts: projectTimeouts,\n" +
           "        projectRoot,\n" +
+          "        adapterDir: loaded.dir,\n" +
           "        execFileOptions: { cwd: projectRoot }\n" +
           "      });";
         const mutatedCli = mutateAndRequire(mutantRoot.cliPath, needle, replacement);

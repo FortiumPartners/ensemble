@@ -2,13 +2,16 @@
 /**
  * "Default-only" adapter invariant check (TRD-2026-8d825f54 TRD-046).
  *
- * Ten of the fourteen toolchain categories (`worktree`, `ci-local`, `review`, `lint`,
- * `test-runner`, `e2e-quality`, `container-deploy`, `iac`, `platform-cloud`, `package-runner`)
+ * Eight of the fourteen toolchain categories (`worktree`, `ci-local`, `review`, `lint`,
+ * `e2e-quality`, `container-deploy`, `iac`, `platform-cloud`)
  * were shipped by TRD-042/043/044 with exactly one real adapter each and no detection signal
  * of their own (each one's `adapter.yaml` declares `detect: []`, per TRD interpretation I2):
  * there is deliberately no choice to make for any of them yet, only a shipped default. The
- * remaining four categories are explicitly NOT part of this invariant and are never checked
+ * remaining six categories are explicitly NOT part of this invariant and are never checked
  * here:
+ *   - `test-runner` and `package-runner` gained an opt-in second adapter, `dotnet`, selected
+ *     only by `git config ensemble.dotnet.solution` or `.ensemble/toolchain.yaml`; `default`
+ *     and `npm` stay their shipped defaults (`toolchain.default.yaml`).
  *   - `host` and `tracker` support several real, independently shipped adapters by design
  *     (`github`/`azure-devops`; `beads`/`jira`/`azure-boards`) and are excluded entirely.
  *   - `workflow` keeps its `plain-git`+`git-town` pair (TRD interpretation I1).
@@ -50,20 +53,18 @@ const path = require('path');
 const yaml = require('js-yaml');
 
 /**
- * The ten toolchain categories this invariant applies to. See the module doc above for why
- * `host`, `tracker`, `workflow` and `work-graph` are excluded.
+ * The eight toolchain categories this invariant applies to. See the module doc above for why
+ * `host`, `tracker`, `workflow`, `work-graph`, `test-runner` and `package-runner` are excluded.
  */
 const RESTRICTED_CATEGORIES = [
   'worktree',
   'ci-local',
   'review',
   'lint',
-  'test-runner',
   'e2e-quality',
   'container-deploy',
   'iac',
-  'platform-cloud',
-  'package-runner'
+  'platform-cloud'
 ];
 
 /**

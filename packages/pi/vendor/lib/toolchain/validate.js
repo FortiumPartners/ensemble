@@ -510,6 +510,14 @@ function isRefusalPlaceholder(name) {
 }
 
 /**
+ * `${ADAPTER_DIR}` is filled by the runner with the adapter's own directory
+ * (`runner.js#expandAdapterDir`), never by a caller, so it is not a contract input either.
+ */
+function isReservedPlaceholder(name) {
+  return isRefusalPlaceholder(name) || name === 'ADAPTER_DIR';
+}
+
+/**
  * Check one already-parsed adapter manifest's conformance against the category contracts it
  * declares (TRD-007, PRD REQ-008, REQ-003, AC-008-1, AC-008-2, AC-008-3).
  *
@@ -597,7 +605,7 @@ function validateConformance(adapter, contracts) {
 
       const declaredInputs = Array.isArray(declaredCapability.inputs) ? declaredCapability.inputs : [];
       for (const placeholder of extractRunPlaceholders(capability.run)) {
-        if (!declaredInputs.includes(placeholder) && !isRefusalPlaceholder(placeholder)) {
+        if (!declaredInputs.includes(placeholder) && !isReservedPlaceholder(placeholder)) {
           errors.push(
             `${adapterId}: capability '${capabilityId}' run template references '\${${placeholder}}' which is ` +
               `not a declared input of category '${category}'`
@@ -624,7 +632,7 @@ function validateConformance(adapter, contracts) {
           }
           for (const [variantValue, variantRun] of Object.entries(valueMap)) {
             for (const placeholder of extractRunPlaceholders(variantRun)) {
-              if (!declaredInputs.includes(placeholder) && !isRefusalPlaceholder(placeholder)) {
+              if (!declaredInputs.includes(placeholder) && !isReservedPlaceholder(placeholder)) {
                 errors.push(
                   `${adapterId}: capability '${capabilityId}' variants.${selectorArg}.${variantValue} run template ` +
                     `references '\${${placeholder}}' which is not a declared input of category '${category}'`

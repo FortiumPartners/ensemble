@@ -16,9 +16,9 @@ The `test-runner` category defines 1 capabilities: 1 required and 0 optional. An
 
 One column per shipped backend. `native` = the backend answers the capability itself; `fallback` = the capability is answered by the fallback named in the contract (a builtin analyzer such as work-graph-links-fallback, or a documented degraded path), not by the backend itself; `unavailable` = neither.
 
-| Capability | default |
-| --- | --- |
-| `test-runner.run` | native |
+| Capability | default | dotnet |
+| --- | --- | --- |
+| `test-runner.run` | native | native |
 
 ## Details
 

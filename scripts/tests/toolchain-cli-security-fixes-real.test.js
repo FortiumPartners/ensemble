@@ -471,6 +471,7 @@ describe('mutation-restore proof: reviewer Findings 2 and 6 actually discriminat
         '        source,\n' +
         '        timeouts: projectTimeouts,\n' +
         '        projectRoot,\n' +
+        '        adapterDir: loaded.dir,\n' +
         '        execFileOptions: { cwd: projectRoot }\n' +
         '      });';
       const replacement =
