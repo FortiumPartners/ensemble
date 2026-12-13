@@ -9,11 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The staleness gate ignores the tracked `.beads/` tracker export, so a bead update no longer makes a fresh TRD look stale (#537).
+- Untracked `docs/PRD` and `docs/TRD` drafts no longer make a fresh `beads-build` run's tree dirty; edits to tracked plan docs still do (#536).
+- The PRD/TRD pipeline skills (`create-prd`, `refine-prd`, `create-trd`, `refine-trd`, `implement-trd-tasks`, `fix-issue`, `implement-bead`) are invocable by the model again; they carried `disable-model-invocation: true` (#497).
 - Toolchain confirmations are keyed on `CLAUDE_CODE_SESSION_ID` (after `ENSEMBLE_SESSION_ID` and `CLAUDE_SESSION_ID`), so a confirmation made in a Claude Code session carries across run ids instead of being asked again when `implement-trd-tasks` hands off to `beads-build` (#535).
 - Agents ran on the parent session's model (often Opus) regardless of their YAML `model:` tier, because the agent transformer never emitted `model:`. Generated agents now carry `opus`/`sonnet`/`haiku` for `high`/`medium`/`low`, `lint-model-ids` requires every agent to declare a tier, and a test checks each generated agent against its YAML. Affects all 25 agents, and all agents now default to the medium tier (Sonnet); patch bumps for the changed packages and `ensemble-full` 10.1.1.
 
 ### Added
 
+- Opt-in .NET toolchain adapter (enabled by `ensemble.dotnet.solution`), a `${ADAPTER_DIR}` token for shipped adapter scripts, and case-insensitive env matching on win32 (#534).
 - Complete Ensemble engine lifecycle and thin TRD implementation driver: delegation and acceptance, local review, PR creation, plan/next commands, and an engine authoring guide. Legacy direct CLIs retain their output and exit conventions.
 
 ### Changed
