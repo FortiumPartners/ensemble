@@ -178,6 +178,7 @@ const { deriveStatus } = require('./pr-review-status');
 const { statePath, readState } = require('./pr-review-state');
 const D = require('./pr-review-run-delta');
 const { assessProtection } = require('./pr-review-precheck');
+const { laneRequiredPaths } = require('./pr-review-paths');
 const { REFUSAL_KINDS } = require('./pr-review-briefs');
 const S = require('./pr-review-run-support');
 const F = require('./pr-review-full');
@@ -396,6 +397,13 @@ function reviewDiffOf(run) {
 }
 
 /** True in a round that applied the delta read. */
+/** What the security lane must list as read and what it may skip, for the paths of this round (see `laneRequiredPaths`). */
+function laneScopeOf(run) {
+  const whole = deltaRoundOf(run) ? run.allChangedPaths : run.changedPaths;
+  const unreadable = run.highPaths === null;
+  return laneRequiredPaths({ changedPaths: whole, sensitive: unreadable ? null : run.sensitivePaths, high: unreadable ? null : run.highPaths });
+}
+
 function deltaRoundOf(run) {
   return run.priorRound !== undefined && isObject(run.reReview) && run.reReview.appliedRange === 'delta';
 }
@@ -574,6 +582,8 @@ function buildReviewAgents(run, deps, ctx) {
   const delta = deltaRoundOf(run);
   const wholePaths = delta ? run.allChangedPaths : run.changedPaths;
   const wholeDiff = delta ? run.prepared.rangeDiff : reviewDiffOf(run);
+  // the security lane must list as read every path except the tests and documentation no sensitive or High area holds (`laneRequiredPaths`)
+  const laneScope = laneScopeOf(run);
   const wholeWork = { files: wholePaths.length, lines: delta ? run.numstat.reduce((n, entry) => n + changedLines(entry), 0) : run.sizing.work.lines };
   if (run.sizing.wholeRangeReader === true) {
     const work = wholeWork;
@@ -585,7 +595,7 @@ function buildReviewAgents(run, deps, ctx) {
   }
   if (run.securityLane) {
     const work = wholeWork;
-    const lane = { name: LANE_NAME, role: 'security', sliceId: LANE_COVERAGE_SLICE, lens: 'security', paths: wholePaths, work, _role: 'security-lane', _vars: { range: `${run.baseSha}..${run.headSha}`, diffPath: wholeDiff, snapshotDir: run.prepared.snapshotDir, sensitivePaths: run.sensitivePaths } };
+    const lane = { name: LANE_NAME, role: 'security', sliceId: LANE_COVERAGE_SLICE, lens: 'security', paths: laneScope.required, work, _role: 'security-lane', _vars: { range: `${run.baseSha}..${run.headSha}`, diffPath: wholeDiff, snapshotDir: run.prepared.snapshotDir, sensitivePaths: [...new Set([...run.sensitivePaths, ...(run.highPaths || [])])] } };
     deadline(lane, work, 'the security lane');
     agents.push(lane);
   }
@@ -857,6 +867,8 @@ async function prepareStages(input, deps, ctx) {
     severityGuide: isObject(facts.guidance) && typeof facts.guidance.severityGuide === 'string' ? facts.guidance.severityGuide : null,
     severityGuideProblem: isObject(facts.guidance) && typeof facts.guidance.severityGuideProblem === 'string' ? facts.guidance.severityGuideProblem : null,
     sensitivePaths: isObject(facts.paths) && Array.isArray(facts.paths.sensitive) ? facts.paths.sensitive : [],
+    // null: the classification could not be read, so the security lane is excused from no test or documentation path (`laneScopeOf`)
+    highPaths: isObject(facts.paths) && facts.paths.ok !== false && Array.isArray(facts.paths.high) ? facts.paths.high : null,
     phase: 'preparing',
     waves: [],
     calls: [],
@@ -1868,6 +1880,11 @@ function reducedReviewNotice(run, built, notReviewed, stage) {
     const named = [laneRead ? 'the security lane' : null, full ? 'the TRIAGE step' : null].filter((name) => name !== null).join(' and ');
     const readers = readerRead ? `${named === '' ? '' : `${named} and by `}one whole-range reader (${RANGE_NAME}: one pass under one lens, with no second reader of the whole diff)` : named;
     lines.push(`cross-slice: ${narrowed} of ${sizing.slices.length} slices were each reviewed on their own slice's diff, so an interaction between slices was read as a whole ${readers === '' ? 'by no agent' : `only by ${readers}`}${full || readerRead ? '' : ' (this mode has no TRIAGE step)'}`);
+  }
+  // what the lane was excused from: said where the report is read, so a skipped path is never a silent one (the slice reviewers still read it)
+  if (laneRead) {
+    const skippable = laneScopeOf(run).optional;
+    if (skippable.length > 0) lines.push(`security lane was not required to read ${skippable.length} test or documentation path${skippable.length === 1 ? '' : 's'} (none under a sensitive or High area; the slice reviewers read them): ${skippable.slice(0, 8).join(', ')}${skippable.length > 8 ? `, and ${skippable.length - 8} more` : ''}`);
   }
   if (run.security.status !== 'clean') lines.push(`security lane ${run.security.status}${run.security.reason ? `: ${run.security.reason}` : ''}`);
   if (built.tally.verification !== 'performed') lines.push(`verification ${built.tally.verification}${built.tally.reason ? `: ${built.tally.reason}` : ''}`);

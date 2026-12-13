@@ -520,3 +520,54 @@ describe('pr-review-paths: sensitive and High patterns that name a path are matc
     expect(ownersFor('src/a.js', 'src/** @alice').owners).toEqual(['@alice']);
   });
 });
+
+describe('laneRequiredPaths: what the security lane must list as read', () => {
+  const { laneRequiredPaths, classifyPaths } = require('../lib/pr-review-paths');
+  const BASE = 'a'.repeat(40);
+  const split = (changedPaths, extra = {}) => laneRequiredPaths({ changedPaths, ...extra });
+
+  test('tests and documentation are optional, in the order given', () => {
+    const paths = ['src/a.js', 'src/a.test.ts', 'tests/x.js', 'packages/p/tests/y.js', 'test/z.js', '__tests__/q.js', 'docs/g.md', 'packages/p/docs/h.txt', 'README.md', 'src/b.spec.js', 'a.test.ts'];
+    expect(split(paths)).toEqual({
+      required: ['src/a.js'],
+      optional: ['src/a.test.ts', 'tests/x.js', 'packages/p/tests/y.js', 'test/z.js', '__tests__/q.js', 'docs/g.md', 'packages/p/docs/h.txt', 'README.md', 'src/b.spec.js', 'a.test.ts'],
+    });
+  });
+
+  test('a name that only looks like a test or a doc stays required', () => {
+    const paths = ['testsuite/real.js', 'src/contest.js', 'src/latest.mdx.js', 'Dockerfile', 'src/notes.md.js', 'src/spec.js', 'docs.js'];
+    expect(split(paths)).toEqual({ required: paths, optional: [] });
+  });
+
+  test('a path the declaration calls sensitive or High is required whatever its name', () => {
+    const paths = ['src/a.js', 'secure/key.test.ts', 'core/auth.spec.js', 'tests/y.js'];
+    expect(split(paths, { sensitive: ['secure/key.test.ts'], high: ['core/auth.spec.js'] })).toEqual({
+      required: ['src/a.js', 'secure/key.test.ts', 'core/auth.spec.js'],
+      optional: ['tests/y.js'],
+    });
+  });
+
+  test('the built-in sensitive set keeps a CI workflow test file required (it runs with the workflow secrets)', () => {
+    const changedPaths = ['src/a.js', '.github/workflows/ci.test.yml', 'tests/a.test.js'];
+    const classified = classifyPaths({ changedPaths, baseSha: BASE });
+    expect(classified.sensitive).toContain('.github/workflows/ci.test.yml');
+    expect(split(changedPaths, { sensitive: classified.sensitive, high: classified.high })).toEqual({
+      required: ['src/a.js', '.github/workflows/ci.test.yml'],
+      optional: ['tests/a.test.js'],
+    });
+  });
+
+  test('a PR of nothing but tests and docs excuses the lane from nothing', () => {
+    expect(split(['tests/a.test.js', 'docs/g.md'])).toEqual({ required: ['tests/a.test.js', 'docs/g.md'], optional: [] });
+  });
+
+  test('fail closed: an unreadable request or list excuses nothing', () => {
+    expect(split([])).toEqual({ required: [], optional: [] });
+    expect(laneRequiredPaths(null)).toEqual({ required: [], optional: [] });
+    expect(laneRequiredPaths({ changedPaths: 'tests/a.js' })).toEqual({ required: [], optional: [] });
+    expect(split(['tests/a.test.js', 'src/a.js'], { sensitive: 'tests/a.test.js' })).toEqual({ required: ['tests/a.test.js', 'src/a.js'], optional: [] });
+    expect(split(['tests/a.test.js', 'src/a.js'], { sensitive: [], high: null })).toEqual({ required: ['tests/a.test.js', 'src/a.js'], optional: [] });
+    expect(split(['tests/a.test.js', 'src/a.js'], { sensitive: [] })).toEqual({ required: ['src/a.js'], optional: ['tests/a.test.js'] });
+    expect(split(['src/a.js', 42, null])).toEqual({ required: ['src/a.js', 42, null], optional: [] });
+  });
+});

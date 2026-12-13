@@ -528,8 +528,51 @@ function classifyPaths(input) {
   };
 }
 
+/**
+ * Paths the security lane may leave unread: test files and documentation.
+ *
+ * The lane reads the whole diff for security defects, and an honest lane reads the code that runs and skips the tests and the docs.
+ * Requiring it to list every changed path made a PR with a lot of tests unmergeable (kata: a PR of 89 paths whose lane read the 29 that
+ * run and was reported `unavailable` for the other 60). The slice reviewers still read these paths under every lens of the mode; only the
+ * security lens is excused, and only for paths whose change cannot reach production on its own.
+ */
+const LANE_OPTIONAL_PATTERNS = Object.freeze(['*.md', '*.mdx', 'docs/', 'test/', 'tests/', '__tests__/', '*.test.*', '*.spec.*']);
+
+/**
+ * Splits the changed paths into those the security lane MUST list as read and those it MAY skip.
+ *
+ * A path is optional only when it is a test or documentation path AND is not sensitive or High: a test file under `.github/` or under a
+ * declared sensitive area is still required (a test runs in CI with its secrets, and an owner's declaration decides what is sensitive,
+ * never this list). A PR whose every path is optional requires them all, so the lane is never excused from reading the whole of a
+ * change. Fail closed: a `sensitive` or `high` list that is present and not an array excuses nothing. Pure; `sensitive` and `high`
+ * are the `classifyPaths` lists of the changed paths.
+ *
+ * @param {Object} input
+ * @param {string[]} input.changedPaths
+ * @param {string[]} [input.sensitive]
+ * @param {string[]} [input.high]
+ * @returns {{required:string[], optional:string[]}} Both in the order `changedPaths` gave them.
+ */
+function laneRequiredPaths(input) {
+  const changedPaths = isObject(input) && Array.isArray(input.changedPaths) ? input.changedPaths : [];
+  const lists = isObject(input) ? [input.sensitive, input.high] : [null];
+  // a list that is there and unreadable is a classification nobody can trust: nothing is excused (an absent one is just empty)
+  if (lists.some((list) => list !== undefined && !Array.isArray(list))) return { required: changedPaths.slice(), optional: [] };
+  const guarded = new Set(lists.flatMap((list) => list || []).filter(isNonEmptyString).map((entry) => normalizePath(entry)));
+  const required = [];
+  const optional = [];
+  for (const path of changedPaths) {
+    const skippable = typeof path === 'string' && !guarded.has(normalizePath(path)) && firstMatch(LANE_OPTIONAL_PATTERNS, path, AREA_MATCH) !== null;
+    (skippable ? optional : required).push(path);
+  }
+  // nothing but tests and docs: the lane reads all of it
+  return required.length === 0 ? { required: optional, optional: [] } : { required, optional };
+}
+
 module.exports = {
   classifyPaths,
+  laneRequiredPaths,
+  LANE_OPTIONAL_PATTERNS,
   ownersFor,
   matchesPattern,
   parseCodeowners,

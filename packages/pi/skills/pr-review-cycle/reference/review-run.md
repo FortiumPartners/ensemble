@@ -164,7 +164,11 @@ agents the manifest names and stop each at its own `deadlineAtIso`; the deadline
   lenses and the lane for that to be one wave at all: below it the round is split into waves and nothing warns. A path is never
   cut and every path is read under at least two lenses.
   With several slices each reviewer's brief names a diff of ITS slice (`slices/slice-<n>.diff`), or the whole range diff when
-  its paths cannot all be placed in it; the security lane reads the whole diff.
+  its paths cannot all be placed in it; the security lane reads the whole diff. The lane must list as read every changed path
+  EXCEPT test and documentation paths (`*.md`, `*.mdx`, `docs/`, `test/`, `tests/`, `__tests__/`, `*.test.*`, `*.spec.*`) that are not
+  sensitive or High: a lane that reads the code that runs and skips those is `clean`, not `unavailable`, and the report says how many
+  paths it was excused from (the slice reviewers still read them). A test file under a sensitive or High area is required, a PR of
+  nothing but tests and docs excuses the lane from nothing, and a path classification that could not be read excuses nothing.
 * A light run cut into several slices has one more reviewer, `reviewer-range` (slice id `whole-range`), when the cap holds it
   beside the slices and the lane: `slices x lenses + lane + 1 <= maxConcurrentAgents` (a 3-slice run at the default cap is 6
   reviewers + the reader + the lane = 8). A slice that fits the limits is never given up for it: when the cap does not hold it the

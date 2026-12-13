@@ -19,6 +19,7 @@
  *   - `parseAgentStats`    the per-agent figures a dispatcher supplies at collect (kata nj2d), checked and kept as supplied, never guessed.
  */
 
+const { LANE_OPTIONAL_PATTERNS } = require('./pr-review-paths');
 const path = require('path');
 
 const { resolveDepth, checkBounds } = require('./pr-review-depth');
@@ -527,7 +528,9 @@ function reviewerContract(agent, severityGuide) {
     '}',
     '```',
     '',
-    '- `pathsReviewed` lists every repository-relative path of your slice that you actually read. A path you did not read must not be listed: it is then reported as NOT reviewed, which is the honest answer.',
+    ...(agent.role === 'security'
+      ? [`- \`pathsReviewed\` lists every repository-relative path you actually read. You must read and list every changed path EXCEPT test and documentation paths (${LANE_OPTIONAL_PATTERNS.map((pattern) => `\`${pattern}\``).join(', ')}) that are not among the sensitive paths named in your brief (they include the High areas): those you may skip, and a skipped path costs you nothing. A required path you did not read must not be listed: it is then reported as NOT reviewed and the security result is unavailable, which is the honest answer.`]
+      : ['- `pathsReviewed` lists every repository-relative path of your slice that you actually read. A path you did not read must not be listed: it is then reported as NOT reviewed, which is the honest answer.']),
     '- No findings is `"findings": []`. Never invent a finding to fill the list.',
     '- Set `"uncertain": true` on a finding you cannot settle yourself; a person then decides it.',
     '- Do not write `resolution`, `cleared` or `blocking`: they are ignored.',

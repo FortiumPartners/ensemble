@@ -808,6 +808,72 @@ describe('full mode (kata dqcs): the same runner, with Deep depth, the security 
       expect(done.gate.mergeable).toBe(false);
     });
 
+    describe('the security lane reads the code that runs and may skip the tests and docs (a PR of many tests must stay mergeable)', () => {
+      const paths = ['secure/key.js', 'secure/util.js', 'tests/key.test.ts', 'tests/util.test.ts', 'docs/guide.md'];
+      const code = ['secure/key.js', 'secure/util.js'];
+      const laneOf = (manifest) => manifest.agents.find((a) => a.name === 'security-lane');
+
+      test('a lane that lists the code and skips the tests and docs is CLEAN, and the gate has no unavailable data for it', async () => {
+        const h = harness({ changedPaths: paths, policyJson: { sensitivePaths: ['nothing/**'] } });
+        const manifest = await h.prepare();
+        answerReview(manifest, { lane: { findings: [], pathsReviewed: code } });
+        const done = await h.collect({ now: LATE() });
+        expect(done).toMatchObject({ status: 'DONE', security: { status: 'clean' } });
+        expect(JSON.stringify(done.gate.reasons)).not.toMatch(/review-data-unavailable|security-review-missing/);
+        expect(done.report || JSON.stringify(done)).toMatch(/security lane was not required to read 3 test or documentation paths/);
+      });
+
+      test('the skipped paths are not a hole: the slice reviewers still owe every one of them', async () => {
+        const h = harness({ changedPaths: paths, policyJson: { sensitivePaths: ['nothing/**'] } });
+        const manifest = await h.prepare();
+        const reviewed = new Set(manifest.agents.filter((a) => a.role === 'reviewer').flatMap((a) => a.paths));
+        for (const p of paths) expect(reviewed.has(p)).toBe(true);
+      });
+
+      test('a lane that skips a CODE path is still unavailable, naming the path', async () => {
+        const h = harness({ changedPaths: paths, policyJson: { sensitivePaths: ['nothing/**'] } });
+        const manifest = await h.prepare();
+        answerReview(manifest, { lane: { findings: [], pathsReviewed: ['secure/key.js'] } });
+        const triage = await h.collect({ now: LATE() });
+        expect(triage.security).toMatchObject({ status: 'unavailable', reason: 'the security lane did not cover: secure/util.js' });
+      });
+
+      test('a TEST path under a sensitive area is required: the policy, never the file name, decides what is sensitive', async () => {
+        const h = harness({ changedPaths: [...paths, 'secure/key.test.ts'], policyJson: { sensitivePaths: ['secure/**'] } });
+        const manifest = await h.prepare();
+        answerReview(manifest, { lane: { findings: [], pathsReviewed: code } });
+        const triage = await h.collect({ now: LATE() });
+        expect(triage.security).toMatchObject({ status: 'unavailable', reason: 'the security lane did not cover: secure/key.test.ts' });
+      });
+
+      test('a PR of nothing but tests and docs excuses the lane from nothing', async () => {
+        const only = ['tests/a.test.ts', 'tests/b.test.ts', 'docs/guide.md'];
+        const h = harness({ changedPaths: only, policyJson: { sensitivePaths: ['nothing/**'] } });
+        const manifest = await h.prepare();
+        answerReview(manifest, { lane: { findings: [], pathsReviewed: ['tests/a.test.ts'] } });
+        const triage = await h.collect({ now: LATE() });
+        expect(triage.security).toMatchObject({ status: 'unavailable', reason: 'the security lane did not cover: tests/b.test.ts, docs/guide.md' });
+      });
+
+      test('fail closed: when the path classification cannot be read the lane is excused from nothing', async () => {
+        const facts = makeFacts({ changedPaths: paths, numstat: paths.map((p) => ({ path: p, added: 10, deleted: 2 })) });
+        facts.paths = { ok: false, reason: 'invalid-input', sensitive: [], high: [], prSensitive: true, declarationChanged: true, paths: [], warnings: [] };
+        const h = harness({ facts });
+        const manifest = await h.prepare();
+        answerReview(manifest, { lane: { findings: [], pathsReviewed: code } });
+        const triage = await h.collect({ now: LATE() });
+        expect(triage.security).toMatchObject({ status: 'unavailable', reason: 'the security lane did not cover: tests/key.test.ts, tests/util.test.ts, docs/guide.md' });
+      });
+
+      test('the lane is told the rule it is graded on', async () => {
+        const h = harness({ changedPaths: paths, policyJson: { sensitivePaths: ['nothing/**'] } });
+        const manifest = await h.prepare();
+        const brief = fs.readFileSync(laneOf(manifest).briefPath, 'utf8');
+        expect(brief).toMatch(/must read and list every changed path EXCEPT test and documentation paths/);
+        expect(brief).toMatch(/`\*\.test\.\*`/);
+      });
+    });
+
     const tampered = [
       ['a lighter depth', (run) => { run.depth.mode = 'standard'; }],
       ['fewer verifiers', (run) => { run.depth.verifiersPerCandidate = 3; }],
