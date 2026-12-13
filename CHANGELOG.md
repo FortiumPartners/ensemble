@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Toolchain confirmations are keyed on `CLAUDE_CODE_SESSION_ID` (after `ENSEMBLE_SESSION_ID` and `CLAUDE_SESSION_ID`), so a confirmation made in a Claude Code session carries across run ids instead of being asked again when `implement-trd-tasks` hands off to `beads-build` (#535).
 - Agents ran on the parent session's model (often Opus) regardless of their YAML `model:` tier, because the agent transformer never emitted `model:`. Generated agents now carry `opus`/`sonnet`/`haiku` for `high`/`medium`/`low`, `lint-model-ids` requires every agent to declare a tier, and a test checks each generated agent against its YAML. Affects all 25 agents, and all agents now default to the medium tier (Sonnet); patch bumps for the changed packages and `ensemble-full` 10.1.1.
 
 ### Added
