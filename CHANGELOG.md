@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Dependencies: `handlebars` leaves its critical advisory range (4.7.9 to 4.7.10), taking `npm audit` from 50 to 42 vulnerabilities and 3 to 2 critical. The lockfile refresh also moves 38 third-party packages (mostly dev tooling: `@babel/*`, `ts-jest`, `browserslist`, and `@eslint/config-array` onto `minimatch` 11, which adds `@isaacs/nonrecursive-glob-match`), re-vendors `js-yaml`, `ajv` and `fast-uri` into `ensemble-full`, and rebuilds the `lifecycle-claude` bundle. The two remaining criticals are `@earendil-works/pi-coding-agent`, which needs an upstream release (#546).
 - The staleness gate ignores the tracked `.beads/` tracker export, so a bead update no longer makes a fresh TRD look stale (#537).
 - Untracked `docs/PRD` and `docs/TRD` drafts no longer make a fresh `beads-build` run's tree dirty; edits to tracked plan docs still do (#536).
 - The PRD/TRD pipeline skills (`create-prd`, `refine-prd`, `create-trd`, `refine-trd`, `implement-trd-tasks`, `fix-issue`, `implement-bead`) are invocable by the model again; they carried `disable-model-invocation: true` (#497).
