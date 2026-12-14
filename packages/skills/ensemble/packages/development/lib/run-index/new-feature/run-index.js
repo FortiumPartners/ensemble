@@ -353,9 +353,27 @@ function complete(projectRoot, runId) {
     releaseActiveLockIfOwned(projectRoot, runId);
     return updated;
 }
+/** Resolve symlinks so `/tmp/x` and `/private/tmp/x` name the same project; a missing path compares as written. */
+function canonicalRoot(root) {
+    const resolved = path.resolve(root);
+    try {
+        return fs.realpathSync(resolved);
+    }
+    catch {
+        return resolved;
+    }
+}
 /**
- * Find the single active-or-paused run for a project, if any. Throws
- * `RUN_INDEX_CORRUPT` (does not skip) on any malformed run file it
+ * Whether a run record belongs to `projectRoot`. Records carry the absolute root of the machine
+ * that wrote them and can reach another checkout through git, so a record for a different root is
+ * not this project's run, whatever its `status` says.
+ */
+function belongsToProject(record, projectRoot) {
+    return canonicalRoot(record.projectRoot) === canonicalRoot(projectRoot);
+}
+/**
+ * Find the single active-or-paused run for a project, if any. Records written for another project
+ * root are ignored. Throws `RUN_INDEX_CORRUPT` (does not skip) on any malformed run file it
  * encounters, even if that file is not the one ultimately returned.
  */
 function findActive(projectRoot) {
@@ -363,7 +381,7 @@ function findActive(projectRoot) {
     let found;
     for (const file of files) {
         const record = readRunFile(file);
-        if (record.status === "active" || record.status === "paused") {
+        if (belongsToProject(record, projectRoot) && (record.status === "active" || record.status === "paused")) {
             found = record;
         }
     }
@@ -379,7 +397,7 @@ function resolveByArtifact(projectRoot, artifactPath) {
     const files = listRunFiles(projectRoot);
     for (const file of files) {
         const record = readRunFile(file);
-        if (record.artifacts.some((a) => a.path === artifactPath)) {
+        if (belongsToProject(record, projectRoot) && record.artifacts.some((a) => a.path === artifactPath)) {
             return record;
         }
     }

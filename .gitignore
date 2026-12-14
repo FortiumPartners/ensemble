@@ -43,6 +43,8 @@ __pycache__/
 CLAUDE.local.md
 .ensemble/runtime-log.jsonl
 .ensemble/*/active.lock
+# new-feature run records name the absolute project root of the machine that wrote them (#491)
+.ensemble/new-feature/
 .ensemble/state/
 
 # Untracked, resumable PR-review-cycle state reports (TRD-007/TRD-008):
