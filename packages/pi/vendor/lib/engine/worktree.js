@@ -239,4 +239,4 @@ function readWorktree(call, options = {}) {
   return { dirty: kept.length > 0, files: kept };
 }
 
-module.exports = { TRACKER_DIR, readWorktree };
+module.exports = { TRACKER_DIR, isEngineChoicesWrite, pathsOfLine, readWorktree };

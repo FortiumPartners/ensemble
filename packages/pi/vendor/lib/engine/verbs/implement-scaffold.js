@@ -20,6 +20,8 @@ const { isResult, refused, unavailable } = require('../result');
 const { runTrd } = require('../cli-json');
 const { callCapability, classify, idOf, prefixOf, readIssues } = require('../tracker');
 const { requireTrd } = require('../trd-source');
+const { currentBranch, git, gitProbe, remoteDefaultBranch } = require('../git');
+const { isEngineChoicesWrite } = require('../worktree');
 const { findByKey } = require('../../tracker-findings');
 
 /**
@@ -370,6 +372,27 @@ function addEdges(call, { edges, warnings }) {
  * @param {object} call the dispatcher's call object
  * @returns {object} the scaffold's result, or a tagged engine result
  */
+/**
+ * `implement branch --apply` saves its choices into the TRD's frontmatter and nothing commits that edit, so the TRD stayed
+ * modified and the next wave's preflight halted on "a changed path outside .beads/". Once the scaffold is done the TRD is
+ * committed, but only when the edit is exactly that engine write (the same test the dirty-tree gate uses), the file is
+ * tracked, and the branch is a feature branch: anything else is the owner's work, or a default branch, and is left alone.
+ * A commit that cannot be made is a warning, like the choices write itself.
+ * @returns {string|null} a warning, or null
+ */
+function commitChoices(call, trdPath) {
+  const branch = currentBranch(call);
+  if (typeof branch !== 'string') return `the TRD edit was not committed: ${branch.message || 'git is unavailable'}`;
+  const base = remoteDefaultBranch(call);
+  if (branch === '' || branch === base) return null;
+  const status = gitProbe(call, ['status', '--porcelain', '--', trdPath]);
+  if (typeof status.exit !== 'number') return `the TRD edit was not committed: ${status.message || 'git is unavailable'}`;
+  const line = status.stdout.split('\n').find(entry => entry.trim() !== '');
+  if (!line || !isEngineChoicesWrite(call, line, trdPath)) return null;
+  const committed = git(call, ['commit', '--quiet', '--only', '-m', 'chore(trd): record implement-trd-tasks choices', '--', trdPath]);
+  return typeof committed === 'string' ? null : `the saved choices in ${trdPath} were not committed: ${committed.message}`;
+}
+
 function handler(call) {
   const selected = requireTrd(call);
   if (isResult(selected)) return selected;
@@ -499,6 +522,9 @@ function handler(call) {
           )
     );
   }
+
+  const uncommitted = commitChoices(call, trdPath);
+  if (uncommitted !== null) warnings.push(uncommitted);
 
   return {
     ADAPTER: listed.adapter,

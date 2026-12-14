@@ -41,6 +41,7 @@ const { isResult, refused, unavailable } = require('./result');
 const { callCapability, classify, isClosed, isTaskLevel, readComments, readIssues, scopeBeads } = require('./tracker');
 const { parseTitlePrefix } = require('../bead-refs');
 const { STRATEGIES } = require('./policy');
+const { runTrd } = require('./cli-json');
 
 /** The comment prefix the gate records on a phase story (`messages.qualityGateComment`). */
 const GATE_PASS = 'Quality gate result: PASS';
@@ -184,6 +185,30 @@ function buildPlan(model) {
 // ------------------------------------------------------------------------------ live state
 
 /**
+ * The title prefix of every bead the scaffold creates for this TRD: the epic, a story per phase, a bead per task (including a
+ * task no phase lists) and every synthesized test, read from `trd-cli scaffold-plan`, the plan of record that `implement scaffold`
+ * itself creates from and never re-derives. A second enumeration here would drift from it (the planner appends unreferenced tasks
+ * and a synthesized test per test sub-item).
+ *
+ * @param {object} call the dispatcher's call object
+ * @param {string} trdPath
+ * @returns {string[]|object} the prefixes, or a tagged `UNAVAILABLE` when the plan cannot be read
+ */
+function plannedPrefixes(call, trdPath) {
+  const planned = runTrd(call, ['scaffold-plan', trdPath]);
+  if (!planned.json || planned.json.ok !== true || !planned.json.plan) {
+    return unavailable(
+      'SCAFFOLD_PLAN_UNREADABLE',
+      `trd-cli scaffold-plan could not be read to tell whether the scaffold is complete (exit ${planned.exitCode})`
+    );
+  }
+  const plan = planned.json.plan;
+  return [plan.epic, ...(plan.stories || []), ...(plan.tasks || []), ...(plan.synthesizedTests || [])].map(entry =>
+    entry.titlePrefix
+  );
+}
+
+/**
  * Read everything `decide` needs, once. Anything that costs a tracker or git call is lazy, so a
  * call only pays for the steps it actually reaches.
  *
@@ -225,6 +250,21 @@ function readLiveState(call, model) {
       });
     },
     allTasksClosed: tasks.length > 0 && tasks.every(isClosed),
+    /**
+     * Whether the scaffold finished, not merely started: every bead the plan of record lists exists (see `plannedPrefixes`). A
+     * scaffold that crashed partway (9 of 12 beads) leaves an epic, and an epic alone read as "scaffold done" so the crashed run
+     * was never resumed. `implement scaffold` is idempotent and creates only what is missing.
+     * @returns {boolean|object} a boolean, or a tagged result when the plan cannot be read
+     */
+    scaffoldComplete() {
+      return once('scaffold-complete', () => {
+        if (epic === null) return false;
+        const expected = plannedPrefixes(call, model.trdPath);
+        if (isResult(expected)) return expected;
+        const present = new Set(beads.map(bead => bead.prefix));
+        return expected.every(prefix => present.has(prefix));
+      });
+    },
     /** @returns {boolean|object} whether the phase's gate result is on record, or a tagged result */
     gateRecorded(n) {
       return once(`gate-${n}`, () => {
@@ -340,7 +380,7 @@ function isDone(s, state, plan, context) {
     case 'checkout':
       return state.epic !== null || (context.branch && context.branch.BRANCH_ACTION === 'stay');
     case 'scaffold':
-      return state.epic !== null;
+      return state.scaffoldComplete();
     case 'delegate':
       return state.allTasksClosed;
     case 'review-completion':

@@ -467,6 +467,76 @@ describe('next follows live state, one step at a time', () => {
       expect(git(fx, ['status', '--porcelain'])).toBe(`M ${TRD_PATH}`);
     });
 
+    test('the scaffold commits the saved choices, so the next wave\'s preflight finds nothing outside .beads/', () => {
+      const fx = checkedOut();
+      const action = next(fx).envelope.data.ACTION;
+      expect(action).toMatchObject({ id: 'scaffold' });
+      expect(git(fx, ['branch', '--show-current'])).toBe(BRANCH);
+      const before = git(fx, ['rev-parse', 'HEAD']);
+      expect(git(fx, ['status', '--porcelain'])).toBe(`M ${TRD_PATH}`);
+
+      const out = runAction(fx, action);
+      expect(out.exitCode).toBe(0);
+
+      const dirt = git(fx, ['status', '--porcelain']).split('\n').filter(line => line !== '' && !line.slice(3).startsWith('.beads/'));
+      expect(dirt).toEqual([]);
+      expect(git(fx, ['rev-list', '--count', `${before}..HEAD`])).toBe('1');
+      expect(git(fx, ['show', '--name-only', '--format=%s', 'HEAD'])).toBe(`chore(trd): record implement-trd-tasks choices\n\n${TRD_PATH}`);
+    });
+
+    test('the scaffold leaves the TRD alone when the owner also edited it, or when the branch is the default', () => {
+      const edited = checkedOut();
+      const editedAction = next(edited).envelope.data.ACTION;
+      write(edited, TRD_PATH, `${fs.readFileSync(path.join(edited.root, TRD_PATH), 'utf8')}\nowner note\n`);
+      const headBefore = git(edited, ['rev-parse', 'HEAD']);
+      expect(runAction(edited, editedAction).exitCode).toBe(0);
+      expect(git(edited, ['rev-parse', 'HEAD'])).toBe(headBefore);
+      expect(git(edited, ['status', '--porcelain'])).toContain(TRD_PATH);
+
+      const onMain = checkedOut();
+      const mainAction = next(onMain).envelope.data.ACTION;
+      git(onMain, ['switch', '--quiet', '-c', 'main']);
+      const mainHead = git(onMain, ['rev-parse', 'HEAD']);
+      expect(runAction(onMain, mainAction).exitCode).toBe(0);
+      expect(git(onMain, ['rev-parse', 'HEAD'])).toBe(mainHead);
+    });
+
+    test('a scaffold that crashed partway (an epic and some beads) is not reported done: next resumes it', () => {
+      const fx = checkedOut();
+      const calls = scaffoldCalls(fx);
+      fx.ids = fx.tracker.seedFromPlan({ ...calls, creates: calls.creates.slice(0, calls.creates.length - 3) });
+      expect(Object.keys(fx.ids)).toHaveLength(calls.creates.length - 3);
+      expect(fx.ids[`[trd:${SLUG}]`]).toBeDefined();
+
+      const answer = next(fx).envelope.data;
+      expect(answer.ACTION).toMatchObject({ id: 'scaffold', verb: 'implement scaffold' });
+      expect(answer.COMPLETED).not.toContain('scaffold');
+
+      // The resumed scaffold creates only what is missing, after which the plan moves on.
+      expect(runAction(fx, answer.ACTION).exitCode).toBe(0);
+      expect(next(fx).envelope.data.COMPLETED).toContain('scaffold');
+    });
+
+    test('a scaffold that crashed before its last synthesized test bead is not done: it resumes and creates only that bead', () => {
+      const fx = checkedOut();
+      const calls = scaffoldCalls(fx);
+      // The plan creates epic, stories, tasks, then synthesized tests: the fixture TRD has one, and it is the last create.
+      const last = calls.creates[calls.creates.length - 1];
+      expect(last.titlePrefix).toMatch(/:task:TRD-001-TEST-S1\]$/);
+      fx.ids = fx.tracker.seedFromPlan({ ...calls, creates: calls.creates.slice(0, -1) });
+      const before = fx.tracker.mutations().length;
+
+      const answer = next(fx).envelope.data;
+      expect(answer.ACTION).toMatchObject({ id: 'scaffold', verb: 'implement scaffold' });
+
+      const out = runAction(fx, answer.ACTION);
+      expect(out.exitCode).toBe(0);
+      expect(out.envelope.data.BEADS).toMatchObject({ created: 1, reused: calls.creates.length - 1 });
+      const creates = fx.tracker.mutations().slice(before).filter(argv => argv[0] === 'create' || argv[0] === 'create-detailed');
+      expect(creates).toHaveLength(1);
+      expect(next(fx).envelope.data.COMPLETED).toContain('scaffold');
+    });
+
     test('with no branch intent the action carries none: the proposed branch is still the default', () => {
       const fx = repo();
       const { envelope } = next(fx);
