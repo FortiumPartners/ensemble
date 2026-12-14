@@ -372,5 +372,6 @@ async function main(argv = process.argv.slice(2), injected = {}, write = (text) 
 module.exports = { main, execute, peekRun, buildDeps, realFs, headFile, defaultRun, COMMANDS };
 
 if (require.main === module) {
-  main().then((code) => process.exit(code));
+  // process.exit() would discard stdout still buffered in a pipe (cut at 64 KiB on macOS, #545); exitCode lets it drain.
+  main().then((code) => { process.exitCode = code; });
 }
