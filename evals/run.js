@@ -254,12 +254,16 @@ async function runScenario(scenario, run) {
     };
   } finally {
     if (keepWorkspace) console.log(results.stripControl(envlib.redactText(`workspace kept: ${sb.dir}`, secrets)));
+    else if (sb.root) sandbox.removeTreeQuietly(sb.root, warnCleanup);
     else sb.cleanup();
-    if (ciHome) fs.rmSync(ciHome, { recursive: true, force: true });
-    if (checkHome && checkHome !== ciHome) fs.rmSync(checkHome, { recursive: true, force: true });
-    if (agentHome) fs.rmSync(agentHome, { recursive: true, force: true });
+    // A tree that cannot be removed is reported and left: a throw here would replace the return of a run that already finished
+    if (ciHome) sandbox.removeTreeQuietly(ciHome, warnCleanup);
+    if (checkHome && checkHome !== ciHome) sandbox.removeTreeQuietly(checkHome, warnCleanup);
+    if (agentHome) sandbox.removeTreeQuietly(agentHome, warnCleanup);
   }
 }
+
+const warnCleanup = (message) => console.warn(results.stripControl(message));
 
 const fmtChange = (c) => (typeof c.current === 'number' && typeof c.change === 'number' ? `${c.committed.toFixed(2)} -> ${c.current.toFixed(2)} (${c.change >= 0 ? '+' : ''}${c.change.toFixed(2)})` : `${c.committed.toFixed(2)} -> n/a`);
 

@@ -662,3 +662,18 @@ for (let i = 0; i < 6000; i++) process.stdout.write(chunk);`;
     });
   });
 });
+
+describe('a run that leaves a read-only tree behind (the engine freezes its review snapshot)', () => {
+  // Before the fix the workspace removal threw ENOTEMPTY from a `finally`, which replaced the return of a run that had finished:
+  // the report held `runner error: ENOTEMPTY` instead of the verdict, and the suite was charged the reservation.
+  test('is graded normally and its workspace is removed', () => {
+    const body = `mkdir -p frozen/inner && echo x > frozen/inner/f && chmod 444 frozen/inner/f && chmod 555 frozen/inner frozen\n${COST_LINE(0.5)}`;
+
+    const r = run(['--max-usd', '5', '--model', 'sonnet'], { body, graders: HAS_SEED });
+
+    expect(r.report.results[0]).toMatchObject({ outcome: 'pass', costUsd: 0.5 });
+    expect(String(r.report.results[0].claudeResult || '')).not.toMatch(/runner error|ENOTEMPTY/);
+    expect(r.report.totalCostUsd).toBe(0.5);
+    expect(fs.existsSync(r.workdir) ? fs.readdirSync(r.workdir) : []).toEqual([]); // nothing left behind
+  });
+});

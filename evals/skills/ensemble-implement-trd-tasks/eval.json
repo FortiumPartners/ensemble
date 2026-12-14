@@ -23,6 +23,16 @@
       "init",
       "--prefix",
       "itb"
+    ],
+    [
+      "mkdir",
+      "-p",
+      "node_modules/jest/bin"
+    ],
+    [
+      "cp",
+      "scripts/jest-shim.js",
+      "node_modules/jest/bin/jest.js"
     ]
   ],
   "allowedTools": [
