@@ -5,10 +5,20 @@
  *
  * Step 1.7 of implement-trd-tasks builds AGENT_ALIAS_MAP from the agent definitions in the
  * repository plus the agents a runtime actually installed
- * (`skills/ensemble-implement-trd-tasks/references/phase-1-preflight.md:65`). Both tiers are read
+ * (`skills/ensemble-implement-trd-tasks/references/phase-1-preflight.md:65`). Every tier is read
  * here, because a name that only exists in one of them still has to resolve: a roster naming an
  * agent no runtime registered is the case the skill halts on, and the engine can only report that
- * honestly if it looked in both places.
+ * honestly if it looked everywhere a runtime puts them.
+ *
+ *   source   `<project>/packages/*\/agents/*.yaml`: the agent definitions of an ensemble checkout.
+ *   runtime  `~/.omp/plugins/node_modules/**\/agents/*.md`: where the OMP runtime installs plugins.
+ *   plugin   `<plugin root>/agents/**\/*.md`: where Claude Code keeps a plugin's agents. The roots are
+ *            the plugin this engine is running from (`--plugin-dir` and marketplace installs alike),
+ *            `CLAUDE_PLUGIN_ROOT`, and every install in `~/.claude/plugins/installed_plugins.json`
+ *            (the `cache` directory when that file is missing).
+ *
+ * Without the plugin tier a Claude Code session outside an ensemble checkout found no agent at all
+ * and the engine refused every roster with `agent <name> is not registered`.
  *
  * Nothing here invents an agent. An unreadable or nameless definition is skipped rather than
  * guessed at: an id derived from a filename that does not match the agent's declared name would
@@ -41,8 +51,14 @@ const MIRROR_PACKAGES = Object.freeze(['full', 'pi']);
 /** Where a runtime installs plugins, relative to the home directory. */
 const RUNTIME_PLUGIN_DIR = Object.freeze(['.omp', 'plugins', 'node_modules']);
 
-/** Tier order used when two tiers offer an id for the same name: later wins. */
-const TIER_RANK = Object.freeze({ runtime: 2, source: 1 });
+/** Where Claude Code keeps what it installed, relative to the home directory. */
+const CLAUDE_PLUGINS_DIR = Object.freeze(['.claude', 'plugins']);
+
+/** How deep under a plugin's `agents/` directory an agent file may sit (`ensemble-full` nests one level per package). */
+const MAX_AGENT_DEPTH = 3;
+
+/** Tier order used when two tiers offer an id for the same name: later wins. A plugin is something a runtime installed. */
+const TIER_RANK = Object.freeze({ runtime: 2, plugin: 2, source: 1 });
 
 function readDir(dir) {
   try {
@@ -221,14 +237,152 @@ function discoverRuntimeAgents(home) {
 }
 
 /**
+ * Whether `target` is a directory, following a symlink (the `ensemble-full` bundle nests its agents
+ * under symlinked package directories, which `Dirent.isDirectory()` reports as false).
+ * @param {string} target
+ * @returns {boolean}
+ */
+function isDirectory(target) {
+  try {
+    return fs.statSync(target).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Every `*.md` file under `dir`, at most `MAX_AGENT_DEPTH` levels down, following symlinked
+ * directories once each so a link back up the tree cannot loop.
+ * @param {string} dir
+ * @param {number} [depth]
+ * @param {Set<string>} [seen] real paths already walked
+ * @returns {string[]} absolute paths, sorted
+ */
+function markdownFilesUnder(dir, depth = 0, seen = new Set()) {
+  let real;
+  try {
+    real = fs.realpathSync(dir);
+  } catch {
+    return [];
+  }
+  if (seen.has(real) || depth > MAX_AGENT_DEPTH) return [];
+  seen.add(real);
+  const files = [];
+  for (const entry of readDir(dir).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    const full = path.join(dir, entry.name);
+    if (isDirectory(full)) files.push(...markdownFilesUnder(full, depth + 1, seen));
+    else if (entry.name.endsWith('.md')) files.push(full);
+  }
+  return files;
+}
+
+/**
+ * The root of the plugin a file belongs to: the nearest ancestor holding `.claude-plugin/plugin.json`.
+ * The process entry passes this in as the running plugin's root, so the engine can see the agents
+ * shipped beside it however it was loaded.
+ * @param {string} start a directory (or file) inside the plugin
+ * @returns {string|null} the plugin root, or null when no ancestor within five levels is a plugin
+ */
+function findPluginRoot(start) {
+  let dir = path.resolve(start);
+  for (let level = 0; level < 5; level += 1) {
+    if (fs.existsSync(path.join(dir, '.claude-plugin', 'plugin.json'))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+  return null;
+}
+
+/**
+ * Where Claude Code says it installed plugins: `installed_plugins.json`'s `installPath` entries (an
+ * entry may be one object or a list of them), or, when that file is missing or unreadable, every
+ * `cache/<marketplace>/<plugin>/<version>` directory.
+ * @param {string} home absolute path of the home directory to read
+ * @returns {string[]} plugin root directories
+ */
+function installedPluginRoots(home) {
+  const base = path.join(home, ...CLAUDE_PLUGINS_DIR);
+  const text = readText(path.join(base, 'installed_plugins.json'));
+  if (text !== null) {
+    try {
+      const parsed = JSON.parse(text);
+      const plugins = parsed && typeof parsed.plugins === 'object' && parsed.plugins !== null ? parsed.plugins : null;
+      if (plugins !== null) {
+        const roots = [];
+        for (const value of Object.values(plugins)) {
+          for (const entry of Array.isArray(value) ? value : [value]) {
+            if (entry && typeof entry.installPath === 'string' && entry.installPath !== '') roots.push(entry.installPath);
+          }
+        }
+        return roots;
+      }
+    } catch {
+      // unreadable: fall through to the cache directory below
+    }
+  }
+  const roots = [];
+  const cache = path.join(base, 'cache');
+  for (const marketplace of readDir(cache)) {
+    if (!marketplace.isDirectory()) continue;
+    for (const plugin of readDir(path.join(cache, marketplace.name))) {
+      if (!plugin.isDirectory()) continue;
+      for (const version of readDir(path.join(cache, marketplace.name, plugin.name))) {
+        if (version.isDirectory()) roots.push(path.join(cache, marketplace.name, plugin.name, version.name));
+      }
+    }
+  }
+  return roots;
+}
+
+/**
+ * The agents Claude Code plugins ship: the running plugin, `CLAUDE_PLUGIN_ROOT` and everything
+ * installed under `~/.claude/plugins`. An agent file must DECLARE its name in its frontmatter: a
+ * stray `README.md` is not an agent, and an id guessed from a filename would be handed to Task()
+ * and fail at the only moment it mattered.
+ * @param {{home: string, env: object, pluginRoot?: string|null}} input
+ * @returns {Array<{id: string, name: string, tier: string}>}
+ */
+function discoverPluginAgents({ home, env, pluginRoot }) {
+  const candidates = [pluginRoot, env.CLAUDE_PLUGIN_ROOT, ...installedPluginRoots(home)];
+  const roots = [];
+  for (const candidate of candidates) {
+    if (typeof candidate !== 'string' || candidate === '' || !isDirectory(candidate)) continue;
+    const resolved = fs.realpathSync(candidate);
+    if (!roots.includes(resolved)) roots.push(resolved);
+  }
+  const entries = [];
+  const seen = new Set();
+  for (const root of roots) {
+    const agentsDir = path.join(root, 'agents');
+    if (!isDirectory(agentsDir)) continue;
+    const plugin = pluginNameOf(root);
+    for (const file of markdownFilesUnder(agentsDir)) {
+      const name = agentNameFromMarkdown(file);
+      if (name === null) continue;
+      const id = `${plugin}:${name}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      entries.push({ id, name, tier: 'plugin' });
+    }
+  }
+  return entries;
+}
+
+/**
  * Every agent this session could delegate to.
- * @param {{projectRoot: string, env?: object}} input
+ * @param {{projectRoot: string, env?: object, pluginRoot?: string|null}} input `pluginRoot` is the root of the plugin
+ *   the engine runs from; the process entry supplies it and a caller that omits it gets no implicit plugin tier.
  * @returns {Array<{id: string, name: string, tier: string}>} sorted by id, then tier
  */
-function discoverAgents({ env, projectRoot }) {
+function discoverAgents({ env, projectRoot, pluginRoot }) {
   const environment = env || {};
   const home = environment.HOME || environment.USERPROFILE || os.homedir();
-  const entries = [...discoverSourceAgents(projectRoot), ...discoverRuntimeAgents(home)];
+  const entries = [
+    ...discoverSourceAgents(projectRoot),
+    ...discoverRuntimeAgents(home),
+    ...discoverPluginAgents({ home, env: environment, pluginRoot }),
+  ];
   entries.sort((a, b) => (a.id === b.id ? a.tier.localeCompare(b.tier) : a.id < b.id ? -1 : 1));
   return entries;
 }
@@ -264,4 +418,5 @@ module.exports = {
   MIRROR_PACKAGES,
   buildAliasMap,
   discoverAgents,
+  findPluginRoot,
 };

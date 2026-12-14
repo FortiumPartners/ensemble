@@ -22,6 +22,7 @@
  */
 
 const { parseArgv } = require('./engine/argv');
+const { findPluginRoot } = require('./engine/agents');
 const { describe, nearestVerbs, renderGroupHelp, renderVerbHelp } = require('./engine/describe');
 const { STATUS_EXIT, buildEnvelope, exitCodeFor, internal, invalidInput } = require('./engine/envelope');
 const { recordCall } = require('./engine/ledger');
@@ -176,6 +177,8 @@ function main(argv, ctx = {}) {
     cwd,
     env: ctx.env || process.env,
     globals: parsed.globals,
+    // the plugin the engine runs from: only the process entry supplies it, so a test driving `main` gets no implicit agents
+    pluginRoot: ctx.pluginRoot,
     rest: parsed.rest,
     stderr,
     stdout,
@@ -297,7 +300,7 @@ async function run(argv) {
     if (envelope) {
       exitCode = exitCodeFor(envelope.status);
     } else {
-      ({ envelope, exitCode } = main(argv, { registry, stdin }));
+      ({ envelope, exitCode } = main(argv, { registry, stdin, pluginRoot: findPluginRoot(__dirname) }));
     }
   } catch (error) {
     // `run` is the process boundary: an exception escaping here would surface as an unhandled

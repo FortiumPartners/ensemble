@@ -1,6 +1,6 @@
 {
   "name": "ensemble-full",
-  "version": "10.1.7",
+  "version": "10.1.8",
   "description": "Complete ensemble ecosystem (meta-package with all plugins)",
   "author": {
     "name": "Sunstone Partners",
