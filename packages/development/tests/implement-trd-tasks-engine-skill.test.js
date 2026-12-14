@@ -405,6 +405,13 @@ describe('every preserved behaviour has a home', () => {
   const flags = (group, name) => Object.keys(registry.get(group, name).inputSchema.properties || {});
 
   const BEHAVIOURS = [
+    ['review test runner: the skill passes --test-command and --test-file on to a project that does not test with Jest (#542)', () => {
+      const ask = SKILL.split('\n').find((line) => line.startsWith('3. **Ask.**'));
+      expect(ask).toContain('`--test-command');
+      expect(ask).toContain('`--test-file');
+      expect(flags('implement', 'next')).toEqual(expect.arrayContaining(['test-command', 'test-file']));
+      expect(flags('review', 'run')).toEqual(expect.arrayContaining(['test-command', 'test-file']));
+    }],
     ['foreman mode: the flag and the environment variable', () => {
       expect(SKILL).toContain('FOREMAN_TASK_TITLE');
       expect(SKILL).toContain('`foreman`');
