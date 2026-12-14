@@ -70,6 +70,21 @@ agent JSON returns `INVALID_INPUT` with `SCHEMA_VIOLATION`. Non-interactive call
 must handle choices explicitly. Mounted legacy commands keep their own output and
 exit conventions, including their historical `--json` behavior.
 
+## Advancing mechanical steps
+
+`implement next` answers one step at a time, and a model that runs each returned
+action itself spends two turns per step, each re-reading the whole context. With
+`--advance`, `next` runs the mechanical steps itself: for each step it runs the
+step's verb in process, through the same input check and leaving the same audit
+record as a call you made yourself, then asks the same question again of the new
+live state. It stops at the first answer that needs you: a step that hands an agent
+out (`NEEDS_AGENT`, with `data.advanced` listing the steps that ran), a choice, `EXIT`,
+`COMPLETE`, or a refusal. A refusal comes back as the step's own answer, exactly as if
+you had run the step. A step that ran and is still the next one is handed back as a
+`STEP`, never run again, so a step that does not take cannot loop. Plain `STEP`,
+`COMPLETE` and `EXIT` answers list what ran in `ADVANCED`. Without the flag nothing
+runs and `next` only reads.
+
 ## Model handoffs
 
 A `NEEDS_AGENT` manifest supplies agent roles, brief paths, result paths and

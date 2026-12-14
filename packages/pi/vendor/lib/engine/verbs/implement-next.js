@@ -20,11 +20,23 @@
  * an earlier one claims to be done is `REFUSED` naming the precondition. The envelope's `next`
  * field stays empty: it belongs to `NEEDS_AGENT` alone, so `ACTION` is data.
  *
+ * `--advance` makes `next` do the mechanical work itself. Without it every step costs the model two
+ * turns (ask `next`, then run the returned action), and every turn re-reads the whole context.
+ * With it, `next` runs each returned step's verb in process, through the same schema check and
+ * leaving the same audit record as the model running it, then asks the same question again of
+ * the new live state. It stops at the first answer that needs the model: a step that hands an
+ * agent out (`NEEDS_AGENT`), a choice, `EXIT`, `COMPLETE`, or any refusal -- a refusal comes back
+ * as the step's own answer, exactly as if the model had run it. A step that ran and is still
+ * the next one is handed back as a `STEP` rather than run again, so a step that does not take
+ * can never loop. `ADVANCED` (`advanced` on a hand-off) lists what ran.
+ *
  * Nothing here reads the audit ledger or the run directory (Constitution Rule 4).
  */
 
 const { decide, FORWARDED, PLAN_INPUT, readLiveState } = require('../plan');
-const { isResult, refused } = require('../result');
+const { buildEnvelope } = require('../envelope');
+const { recordCall } = require('../ledger');
+const { isResult, refused, toEnvelope } = require('../result');
 const { validateInput } = require('../validate');
 const { flipCheckboxes, readReview } = require('./implement-close');
 const { loadModel } = require('./implement-plan');
@@ -133,7 +145,54 @@ function actionArgs(call, step, state, context) {
   return args;
 }
 
+/** The most steps one `--advance` call runs: the plan has far fewer, so reaching it means something is wrong. */
+const MAX_ADVANCE = 24;
+
+/**
+ * Run one step's verb in process and leave the audit record a call under `--run-id` leaves.
+ * @returns {object} the verb's tagged result, or its plain data when it succeeded
+ */
+function runStep(call, verb, args) {
+  const [group, name] = verb.split(' ');
+  const out = invoke(call, group, name, args);
+  // Diagnostic only, as in the dispatcher: a record that cannot be written changes nothing.
+  recordCall(
+    { globals: call.globals, input: args, projectRoot: call.projectRoot, verb },
+    isResult(out) ? toEnvelope(verb, out) : buildEnvelope({ data: out, ok: true, status: 'OK', verb })
+  );
+  return out;
+}
+
+/** Attach the list of steps `--advance` ran to an answer that carries data; an error is left as it is. */
+function withAdvanced(answer, advanced) {
+  if (!isResult(answer)) return { ...answer, ADVANCED: advanced };
+  if (answer.data && typeof answer.data === 'object' && !Array.isArray(answer.data)) {
+    return { ...answer, data: { ...answer.data, advanced } };
+  }
+  return answer;
+}
+
 function handler(call) {
+  let answer = nextStep(call);
+  if (call.input.advance !== true) return answer;
+  const advanced = [];
+  let previous = null;
+  for (let hops = 0; hops < MAX_ADVANCE; hops += 1) {
+    if (isResult(answer) || answer.STATE !== 'STEP') break;
+    const { id, verb, args } = answer.ACTION;
+    // The step ran and live state still names it: hand it back rather than run it again.
+    if (id === previous) break;
+    previous = id;
+    const out = runStep(call, verb, args);
+    advanced.push({ id, status: isResult(out) ? out.status : 'OK', verb });
+    // A hand-off, a choice or a refusal is the step's own answer, and it is the model's turn.
+    if (isResult(out)) return withAdvanced(out, advanced);
+    answer = nextStep(call);
+  }
+  return withAdvanced(answer, advanced);
+}
+
+function nextStep(call) {
   const f = call.input;
   if (f.execute === true && f['plan-only'] === true) {
     return refused('PLAN_EXECUTE_EXCLUSIVE', 'ERROR: --plan-only and --execute are mutually exclusive.');
@@ -209,12 +268,13 @@ const spec = {
   exitCodes: [0, 1, 2, 4, 5],
   group: 'implement',
   handler,
-  inputSchema: PLAN_INPUT,
+  inputSchema: { ...PLAN_INPUT, properties: { ...PLAN_INPUT.properties, advance: { type: 'boolean' } } },
   name: 'next',
   outputSchema: {
     additionalProperties: false,
     properties: {
       ACTION: { type: ['object', 'null'] },
+      ADVANCED: { items: { type: 'object' }, type: 'array' },
       COMPLETED: { items: { type: 'string' }, type: 'array' },
       CONTEXT: { type: 'object' },
       STATE: { enum: ['STEP', 'COMPLETE', 'EXIT'], type: 'string' },
@@ -225,8 +285,9 @@ const spec = {
     type: 'object',
   },
   policyKeys: ['strategy_gate'],
-  sideEffect: 'read',
-  summary: 'the first step of the run that is not already done in live state, with the derivation results as context',
+  // `--advance` runs the steps it returns, so the verb can write; without it, it only reads.
+  sideEffect: 'write',
+  summary: 'the first step of the run that is not already done in live state, with the derivation results as context; --advance runs the mechanical steps itself and stops at the first that needs the model',
 };
 
 module.exports = { spec };

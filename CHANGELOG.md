@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ensemble implement next --advance` runs the mechanical steps itself and stops at the first one that needs the model (an agent hand-off, a choice, `EXIT`, `COMPLETE` or a refusal), where before every step cost the model two turns (ask, then run the returned action) and each turn re-read the whole context. Each step runs in process through the same input check and leaves the same audit record as a call made by hand; a refusal is returned as the step's own answer; a step that ran and is still the next one is handed back instead of looping. In the engine eval a model that scripted that loop itself finished in 10 to 14 turns against 38 to 48 for the one-step-per-turn protocol. The `implement-trd-tasks` skill passes `--advance`. `next` now declares `sideEffect: write`.
 - Opt-in .NET toolchain adapter (enabled by `ensemble.dotnet.solution`), a `${ADAPTER_DIR}` token for shipped adapter scripts, and case-insensitive env matching on win32 (#534).
 - Complete Ensemble engine lifecycle and thin TRD implementation driver: delegation and acceptance, local review, PR creation, plan/next commands, and an engine authoring guide. Legacy direct CLIs retain their output and exit conventions.
 
