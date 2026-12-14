@@ -444,6 +444,19 @@ describe('eval setup: run in the sandbox', () => {
     expect(setupLib.resolveBinary('tool', entries)).toBeNull();
   });
 
+  test('agent PATH excludes checkout-local executables while retaining system tools', () => {
+    const repoRoot = t.sub('repo');
+    const checkoutBin = path.join(repoRoot, 'packages', 'development', 'bin');
+    fs.mkdirSync(checkoutBin, { recursive: true });
+    const entries = setupLib.safePathEntries([
+      checkoutBin,
+      '/usr/bin',
+      path.join(repoRoot, 'packages', 'other', 'bin'),
+      '/bin',
+    ].join(path.delimiter), repoRoot);
+    expect(entries).toEqual(['/usr/bin', '/bin']);
+  });
+
   test('setup runs with a bounded time: a command that outlives its limit fails the setup', () => {
     const dir = t.sub('b'); fs.mkdirSync(dir);
     const started = Date.now();

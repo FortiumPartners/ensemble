@@ -153,6 +153,8 @@ async function runScenario(scenario, run) {
     // environment); Pi's own auth files under the real HOME are then not reachable. Claude keeps the passthrough HOME for its login.
     if (!ciHome && (run.runtime || 'claude') === 'pi' && scenario.type === 'agent') agentHome = envlib.makeCiHome(workdir);
     const env = envlib.buildEnv({ parent: parentEnv, credentials, home: ciHome || agentHome || undefined });
+    // Keep checkout-local executables out of the agent PATH so baseline runs cannot use the code under evaluation.
+    env.PATH = setupLib.safePathEntries(env.PATH, repoRoot).join(path.delimiter);
     // `sandboxPath`: fixture directories (stub binaries) first on the AGENT's PATH only. The checks' environment below never gets them:
     // a binary the agent plants there must not be able to stand in for `node` or `sh` when a check runs.
     if (Array.isArray(scenario.sandboxPath) && scenario.sandboxPath.length) {
