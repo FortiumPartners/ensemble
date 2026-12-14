@@ -6,11 +6,15 @@
  * entry point and declares what `--describe` publishes.
  */
 
-const { acceptResult } = require('../handoff');
+const { MAX_WAIT_SECONDS, acceptResult } = require('../handoff');
 const { ROLES } = require('../roles');
 
 function handler(call) {
-  return acceptResult(call, { resultFile: call.input['result-file'], step: call.input.step });
+  return acceptResult(call, {
+    resultFile: call.input['result-file'],
+    step: call.input.step,
+    waitSeconds: call.input['wait-seconds'] || 0,
+  });
 }
 
 const spec = {
@@ -22,6 +26,7 @@ const spec = {
     properties: {
       'result-file': { 'x-path': true, type: 'string' },
       step: { type: 'string' },
+      'wait-seconds': { maximum: MAX_WAIT_SECONDS, minimum: 0, type: 'integer' },
     },
     required: ['result-file', 'step'],
     type: 'object',
@@ -43,7 +48,7 @@ const spec = {
   },
   policyKeys: [],
   sideEffect: 'write',
-  summary: 'validate a model result file against its role and record it',
+  summary: 'validate a model result file against its role and record it; --wait-seconds waits for an agent still writing it',
 };
 
 module.exports = { spec };

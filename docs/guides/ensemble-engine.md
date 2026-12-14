@@ -78,6 +78,16 @@ the role's published result schema. Follow every `next.calls` continuation, incl
 acceptance and review collection, before asking `implement next` again. Never
 substitute a fabricated review report for the local review runner.
 
+Run each agent in the foreground (`run_in_background: false` on the Agent or Task
+call): the default can be asynchronous, and the tool then returns a launch receipt,
+not the result. A headless run (`claude -p`) ends with the model's turn and abandons
+any agent still working, so never end the turn before `implement accept` has
+returned. Every continuation call carries `--wait-seconds 100`: if the result file
+is not there yet, `accept` waits for it (up to 540 seconds when you pass a larger
+value) and, when it still is not, answers `NEEDS_AGENT` with `pending: true` and
+the same call again. That means keep waiting, not that the result is malformed;
+run it again. The hand-off's `dispatch` field repeats this rule.
+
 Results bind the role and step to the dispatch `head`. For an explicitly delegated
 builder wave, preserve that immutable dispatch `head`, report the live
 `ending_head`, and commit the work. Acceptance verifies the ending head matches Git

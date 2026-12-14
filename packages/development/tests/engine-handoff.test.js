@@ -12,10 +12,10 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawn } = require('child_process');
 
 const { buildRegistry } = require('../lib/ensemble-cli');
-const { MAX_RESULT_BYTES, handOff, resolveChoice } = require('../lib/engine/handoff');
+const { DEFAULT_WAIT_SECONDS, MAX_RESULT_BYTES, handOff, resolveChoice } = require('../lib/engine/handoff');
 const { expectMatchesOutputSchema, makeCtx, runMain } = require('./helpers/engine-run');
 const { initRepo, makeRepo, writeToolchainYaml } = require('./helpers/engine-repo');
 const { createTrackerStub } = require('./fixtures/engine/tracker-stub');
@@ -158,6 +158,7 @@ describe('a verb that needs judgement returns a manifest', () => {
     expect(out.envelope.next.verb).toBe('implement accept');
     expect(out.envelope.next.calls[0].args).toEqual([
       '--run-id', RUN, 'implement', 'accept', '--step', 'pr-prose--prose', '--result-file', agents[0].outPath,
+      '--wait-seconds', String(DEFAULT_WAIT_SECONDS),
     ]);
 
     // The brief the agent will read is on disk and names the head it was written against.
@@ -609,5 +610,121 @@ describe('roles are published', () => {
       expect(role.resultSchema.additionalProperties).toBe(false);
     }
     expect(envelope.data.verbs.map(v => `${v.group} ${v.name}`)).toContain('implement accept');
+  });
+});
+
+describe('a hand-off cannot be abandoned by ending the turn (a headless run ends with the model\'s turn)', () => {
+  // The failure this pins: the wave agent was launched without run_in_background: false, the tool returned "Async agent
+  // launched", the model said it was waiting for the summary and ended its turn, and `claude -p` ended with it ($0.91 and 294 s
+  // for nothing). The hand-off now says how to dispatch and gives the next step something to block on.
+  test('every hand-off says to run agents in the foreground and never to end the turn early', () => {
+    const fx = featureRepo();
+    const { dispatch } = manifest(fx);
+
+    expect(dispatch).toContain('run_in_background: false');
+    expect(dispatch).toMatch(/Never end your turn/);
+    expect(dispatch).toMatch(/headless run ends with your turn/);
+  });
+
+  test('every next call waits for the result file', () => {
+    const fx = featureRepo();
+    const out = run(fx, ['fixture', 'review']);
+
+    for (const callSpec of out.envelope.next.calls) {
+      expect(callSpec.args).toEqual(expect.arrayContaining(['--wait-seconds', String(DEFAULT_WAIT_SECONDS)]));
+    }
+  });
+
+  test('without --wait-seconds a missing result file is still refused at once, as before', () => {
+    const fx = featureRepo();
+    const [agent] = manifest(fx).agents;
+
+    const started = Date.now();
+    const out = accept(fx, agent.step, path.join(fx.root, agent.outPath));
+
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(out.envelope).toMatchObject({ error: { code: 'RESULT_NOT_FOUND' }, status: 'INVALID_INPUT' });
+  });
+
+  test('a result that never arrives is a pending retry, not a file the model should write itself', () => {
+    const fx = featureRepo();
+    const [agent] = manifest(fx).agents;
+    const resultFile = path.join(fx.root, agent.outPath);
+
+    const out = run(fx, ['implement', 'accept', '--step', agent.step, '--result-file', resultFile, '--wait-seconds', '1']);
+
+    expect(out.exitCode).toBe(3);
+    expect(out.envelope).toMatchObject({ ok: true, status: 'NEEDS_AGENT' });
+    expect(out.envelope.data).toMatchObject({ pending: true, runId: RUN, waitedSeconds: 1 });
+    expect(out.envelope.data.agents).toEqual([
+      expect.objectContaining({ outPath: agent.outPath, role: 'pr-prose', step: agent.step }),
+    ]);
+    expect(out.envelope.data.note).toMatch(/run the next call to keep waiting/);
+    expect(out.envelope.next.calls[0].args).toEqual([
+      '--run-id', RUN, 'implement', 'accept', '--step', agent.step, '--result-file', agent.outPath, '--wait-seconds', '1',
+    ]);
+    expect(fs.existsSync(acceptedDir(fx))).toBe(false); // nothing was recorded
+    expect(fs.existsSync(resultFile)).toBe(false); // and nothing was written for the agent
+  });
+
+  test('a result that arrives during the wait is accepted', () => {
+    const fx = featureRepo();
+    const head = git(fx, ['rev-parse', 'HEAD']);
+    const [agent] = manifest(fx).agents;
+    const resultFile = path.join(fx.root, agent.outPath);
+    // a separate process writes it while this one blocks in the wait, as an agent running beside the model would
+    spawn(
+      process.execPath,
+      ['-e', `setTimeout(() => require('fs').writeFileSync(${JSON.stringify(resultFile)}, ${JSON.stringify(JSON.stringify(proseResult(agent, head)))}), 600)`],
+      { detached: true, stdio: 'ignore' }
+    ).unref();
+
+    const started = Date.now();
+    const out = run(fx, ['implement', 'accept', '--step', agent.step, '--result-file', resultFile, '--wait-seconds', '20']);
+
+    expect(out.envelope).toMatchObject({ ok: true, status: 'OK', data: { ACCEPTED: true, STEP: agent.step } });
+    expect(Date.now() - started).toBeLessThan(10000);
+  });
+
+  test('a result still being written is not read half-way', () => {
+    const fx = featureRepo();
+    const head = git(fx, ['rev-parse', 'HEAD']);
+    const [agent] = manifest(fx).agents;
+    const resultFile = path.join(fx.root, agent.outPath);
+    const full = JSON.stringify(proseResult(agent, head));
+    // a partial file first, the whole of it later: reading at the first sight of it would be INVALID_JSON
+    spawn(
+      process.execPath,
+      ['-e', `const fs = require('fs'); const f = ${JSON.stringify(resultFile)}; const full = ${JSON.stringify(full)};
+        setTimeout(() => fs.writeFileSync(f, full.slice(0, 20)), 300);
+        setTimeout(() => fs.writeFileSync(f, full), 1100);`],
+      { detached: true, stdio: 'ignore' }
+    ).unref();
+
+    const out = run(fx, ['implement', 'accept', '--step', agent.step, '--result-file', resultFile, '--wait-seconds', '20']);
+
+    expect(out.envelope).toMatchObject({ ok: true, status: 'OK', data: { ACCEPTED: true } });
+  });
+
+  test('a result that is already there is accepted at once, wait or no wait', () => {
+    const fx = featureRepo();
+    const head = git(fx, ['rev-parse', 'HEAD']);
+    const [agent] = manifest(fx).agents;
+    const resultFile = writeResult(fx, agent.outPath, proseResult(agent, head));
+
+    const started = Date.now();
+    const out = run(fx, ['implement', 'accept', '--step', agent.step, '--result-file', resultFile, '--wait-seconds', '30']);
+
+    expect(out.envelope.status).toBe('OK');
+    expect(Date.now() - started).toBeLessThan(3000);
+  });
+
+  test.each([['-1'], ['541'], ['1.5'], ['soon']])('--wait-seconds %s is refused', value => {
+    const fx = featureRepo();
+    const [agent] = manifest(fx).agents;
+
+    const out = run(fx, ['implement', 'accept', '--step', agent.step, '--result-file', path.join(fx.root, agent.outPath), '--wait-seconds', value]);
+
+    expect(out.envelope.status).toBe('INVALID_INPUT');
   });
 });

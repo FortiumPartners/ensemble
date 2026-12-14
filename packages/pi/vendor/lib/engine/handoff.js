@@ -36,6 +36,22 @@ const { invalidRunIdMessage, isValidRunId } = require('../toolchain/run-id');
 /** A result file larger than this is refused unread; a judgement result is a few KiB. */
 const MAX_RESULT_BYTES = 256 * 1024;
 
+/**
+ * How long one `implement accept` waits for a result file that is not there yet. A hand-off names it in every `next` call, so
+ * the model's very next step blocks until the agent has written its result instead of ending the turn to "wait": a headless
+ * `claude -p` run ends with the model's turn and abandons any agent still working. The default stays under the 120 s a shell
+ * tool call may run by default; the maximum stays under the 600 s ceiling.
+ */
+const DEFAULT_WAIT_SECONDS = 100;
+const MAX_WAIT_SECONDS = 540;
+
+/** What every hand-off tells the model about running its agents. */
+const DISPATCH_NOTE =
+  'Run each agent in the foreground: pass run_in_background: false on the Agent or Task call, because the default can be ' +
+  'asynchronous and returns a launch receipt, not the result. Never end your turn while an agent is running or before ' +
+  '`implement accept` has returned: a headless run ends with your turn and abandons the work. If an agent was launched ' +
+  'asynchronously, run the `next` call now: it waits for the result file, and a pending answer means run it again.';
+
 const AGENT_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 /** @returns {string} the run id the caller supplied with the global `--run-id` */
@@ -176,15 +192,51 @@ function handOff(call, { role, agents }) {
   });
 
   return needsAgent(
-    { agents: manifest, baseHead: head, runId },
+    { agents: manifest, baseHead: head, dispatch: DISPATCH_NOTE, runId },
     {
-      calls: manifest.map(agent => ({
-        args: ['--run-id', runId, 'implement', 'accept', '--step', agent.step, '--result-file', agent.outPath],
-        verb: 'implement accept',
-      })),
+      calls: manifest.map(agent => ({ args: acceptArgs(runId, agent.step, agent.outPath), verb: 'implement accept' })),
       verb: 'implement accept',
     }
   );
+}
+
+/** The argv of an `implement accept` call that waits up to the default for the result file. */
+function acceptArgs(runId, step, resultFile, waitSeconds = DEFAULT_WAIT_SECONDS) {
+  return ['--run-id', runId, 'implement', 'accept', '--step', step, '--result-file', resultFile, '--wait-seconds', String(waitSeconds)];
+}
+
+/** Blocks the thread for `ms`. The dispatcher is synchronous, so a wait inside a verb has to be. */
+function sleepMs(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/** @returns {number|null} the size of `file` when it is a regular file, else null */
+function regularFileSize(file) {
+  try {
+    const stat = fs.statSync(file);
+    return stat.isFile() ? stat.size : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Waits for `file` to exist as a non-empty regular file whose size has stopped changing, so a result still being written is
+ * not read half-way. Stops at the deadline and reports what is there then.
+ * @param {string} file
+ * @param {number} seconds the most to wait
+ * @returns {boolean} whether a usable file is there
+ */
+function waitForResultFile(file, seconds) {
+  const deadline = Date.now() + seconds * 1000;
+  let last = -1;
+  for (;;) {
+    const size = regularFileSize(file);
+    if (size !== null && size > 0 && size === last) return true;
+    if (Date.now() >= deadline) return size !== null && size > 0;
+    last = size === null ? -1 : size;
+    sleepMs(size === null ? 1000 : 500);
+  }
 }
 
 /** Read at most the cap plus one byte, so an oversized file is never held whole. */
@@ -224,13 +276,36 @@ function readBrief(call, dirs, step, role) {
 }
 
 /**
+ * The answer to an `implement accept` whose result file is still not there after the wait: `NEEDS_AGENT` with the same call
+ * again, the retry shape the protocol already has, and `pending: true` so it reads as "keep waiting", not as a failure.
+ */
+function pendingResult(call, { dirs, resultFile, role, runId, step, waitSeconds }) {
+  const rel = file => path.relative(call.projectRoot, file).split(path.sep).join('/');
+  const head = liveHead(call);
+  const briefFile = path.join(dirs.briefs, `${step}.json`);
+  const outPath = rel(resultFile);
+  return needsAgent(
+    {
+      agents: [{ ...(fs.existsSync(briefFile) ? { briefPath: rel(briefFile) } : {}), name: step, outPath, role, step }],
+      baseHead: isResult(head) ? null : head,
+      dispatch: DISPATCH_NOTE,
+      note: `no result file at ${outPath} after waiting ${waitSeconds} s. The agent is still working or has not started: run the next call to keep waiting. Only if no agent is working on it, write the result yourself.`,
+      pending: true,
+      runId,
+      waitedSeconds: waitSeconds,
+    },
+    { calls: [{ args: acceptArgs(runId, step, outPath, waitSeconds), verb: 'implement accept' }], verb: 'implement accept' }
+  );
+}
+
+/**
  * Validate and record one result. See the module comment for the contract.
  * @param {object} call the dispatcher's call object
  * @param {{step: string, resultFile: string}} input `resultFile` already contained to the project
  * @returns {object} the acceptance report, or a tagged refusal
  * @throws {Error} an `INVALID_INPUT` engine error for a malformed, oversized or escaped file
  */
-function acceptResult(call, { step, resultFile }) {
+function acceptResult(call, { step, resultFile, waitSeconds = 0 }) {
   const runId = requireRunId(call);
   const role = roleOfStep(step);
   if (!role) {
@@ -251,6 +326,12 @@ function acceptResult(call, { step, resultFile }) {
       'PATH_ESCAPE',
       `result file '${resultFile}' is outside ${path.relative(call.projectRoot, dirs.results)}`
     );
+  }
+
+  // An agent that has not written its result yet is not a malformed result: wait for it (bounded), and when it is still
+  // not there say so as a retry, never as a file the model should write itself.
+  if (waitSeconds > 0 && regularFileSize(resultFile) === null && !waitForResultFile(resultFile, waitSeconds)) {
+    return pendingResult(call, { dirs, resultFile, role, runId, step, waitSeconds });
   }
 
   let stat;
@@ -447,4 +528,7 @@ module.exports = {
   safeStateDir,
   sha256,
   writeFileSafely,
+  DEFAULT_WAIT_SECONDS,
+  DISPATCH_NOTE,
+  MAX_WAIT_SECONDS,
 };
