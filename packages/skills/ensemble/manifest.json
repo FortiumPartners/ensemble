@@ -31,6 +31,10 @@
     "ensemble-reinstall-plugins": "skills/ensemble-reinstall-plugins/SKILL.md",
     "ensemble-sessionlog": "skills/ensemble-sessionlog/SKILL.md",
     "ensemble-standards": "skills/ensemble-standards/SKILL.md",
+    "source-issue-reference": "skills/source-issue-reference/SKILL.md",
+    "trd-external-claims": "skills/trd-external-claims/SKILL.md",
+    "trd-task-check-families": "skills/trd-task-check-families/SKILL.md",
+    "adapter-dotnet": "skills/adapter-dotnet/SKILL.md",
     "adapter-lint-reviewdog": "skills/adapter-lint-reviewdog/SKILL.md",
     "adapter-test-runner-default": "skills/adapter-test-runner-default/SKILL.md",
     "adapter-tracker-beads": "skills/adapter-tracker-beads/SKILL.md",
@@ -338,6 +342,9 @@
     "argv.js": [
       "packages/development/lib/engine/argv.js"
     ],
+    "builder-wave.js": [
+      "packages/development/lib/engine/builder-wave.js"
+    ],
     "cli-json.js": [
       "packages/development/lib/engine/cli-json.js"
     ],
@@ -359,11 +366,17 @@
     "implement.js": [
       "packages/development/lib/engine/groups/implement.js"
     ],
+    "review.js": [
+      "packages/development/lib/engine/groups/review.js"
+    ],
     "tool.js": [
       "packages/development/lib/engine/groups/tool.js"
     ],
     "trd.js": [
       "packages/development/lib/engine/groups/trd.js"
+    ],
+    "handoff.js": [
+      "packages/development/lib/engine/handoff.js"
     ],
     "input.js": [
       "packages/development/lib/engine/input.js"
@@ -371,11 +384,18 @@
     "interactivity.js": [
       "packages/development/lib/engine/interactivity.js"
     ],
+    "ledger.js": [
+      "packages/development/lib/engine/ledger.js",
+      "packages/development/lib/toolchain/ledger.js"
+    ],
     "messages.js": [
       "packages/development/lib/engine/messages.js"
     ],
     "mount.js": [
       "packages/development/lib/engine/mount.js"
+    ],
+    "plan.js": [
+      "packages/development/lib/engine/plan.js"
     ],
     "defaults.json": [
       "packages/development/lib/engine/policy/defaults.json"
@@ -392,11 +412,17 @@
     "result.js": [
       "packages/development/lib/engine/result.js"
     ],
+    "roles.js": [
+      "packages/development/lib/engine/roles.js"
+    ],
     "staleness.js": [
       "packages/development/lib/engine/staleness.js"
     ],
     "strategy.js": [
       "packages/development/lib/engine/strategy.js"
+    ],
+    "pr-body.md": [
+      "packages/development/lib/engine/templates/pr-body.md"
     ],
     "tracker.js": [
       "packages/development/lib/engine/tracker.js"
@@ -407,6 +433,9 @@
     "validate.js": [
       "packages/development/lib/engine/validate.js",
       "packages/development/lib/toolchain/validate.js"
+    ],
+    "implement-accept.js": [
+      "packages/development/lib/engine/verbs/implement-accept.js"
     ],
     "implement-args.js": [
       "packages/development/lib/engine/verbs/implement-args.js"
@@ -420,11 +449,23 @@
     "implement-close.js": [
       "packages/development/lib/engine/verbs/implement-close.js"
     ],
+    "implement-delegate.js": [
+      "packages/development/lib/engine/verbs/implement-delegate.js"
+    ],
     "implement-env.js": [
       "packages/development/lib/engine/verbs/implement-env.js"
     ],
     "implement-gate.js": [
       "packages/development/lib/engine/verbs/implement-gate.js"
+    ],
+    "implement-next.js": [
+      "packages/development/lib/engine/verbs/implement-next.js"
+    ],
+    "implement-plan.js": [
+      "packages/development/lib/engine/verbs/implement-plan.js"
+    ],
+    "implement-pr.js": [
+      "packages/development/lib/engine/verbs/implement-pr.js"
     ],
     "implement-resume.js": [
       "packages/development/lib/engine/verbs/implement-resume.js"
@@ -437,6 +478,9 @@
     ],
     "implement-verify.js": [
       "packages/development/lib/engine/verbs/implement-verify.js"
+    ],
+    "review-run.js": [
+      "packages/development/lib/engine/verbs/review-run.js"
     ],
     "verification.js": [
       "packages/development/lib/engine/verification.js"
@@ -724,9 +768,6 @@
     ],
     "detect.js": [
       "packages/development/lib/toolchain/detect.js"
-    ],
-    "ledger.js": [
-      "packages/development/lib/toolchain/ledger.js"
     ],
     "mapping.js": [
       "packages/development/lib/toolchain/mapping.js"
@@ -1039,6 +1080,22 @@
       "optional": []
     },
     "ensemble-standards": {
+      "required": [],
+      "optional": []
+    },
+    "source-issue-reference": {
+      "required": [],
+      "optional": []
+    },
+    "trd-external-claims": {
+      "required": [],
+      "optional": []
+    },
+    "trd-task-check-families": {
+      "required": [],
+      "optional": []
+    },
+    "adapter-dotnet": {
       "required": [],
       "optional": []
     },

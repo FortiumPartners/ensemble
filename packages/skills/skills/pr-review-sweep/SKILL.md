@@ -1,6 +1,6 @@
 ---
 name: pr-review-sweep
-description: Review existing code on demand for defects nobody merged today - sensitive areas first, same reviewers and verification a PR gets, every finding tagged Pre-existing. Use when a maintainer or the host repository's automation asks for a sweep of a path, area or whole repository; do not use to review a pull request (that is `pr-review-cycle`) and never to schedule recurring work (recurrence belongs to the host repository or Foreman).
+description: Review existing code on demand for defects nobody merged today, sensitive areas first; findings are tagged Pre-existing. Use when a maintainer or host automation asks for a sweep of a path, area or repository; do not use to review a pull request (that is `pr-review-cycle`) and never to schedule recurring work.
 ---
 
 <!-- DO NOT EDIT - Generated from authoritative package sources by npm run generate:skills -->

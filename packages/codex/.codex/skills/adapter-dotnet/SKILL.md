@@ -1,6 +1,6 @@
 ---
 name: adapter-dotnet
-description: Opt-in .NET `test-runner` and `package-runner` toolchain adapter. Loaded by the toolchain resolver, not invoked directly by name. Selected by `git config ensemble.dotnet.solution` or `.ensemble/toolchain.yaml`.
+description: Opt-in .NET `test-runner` and `package-runner` adapter, selected by `ensemble.dotnet.solution` or `.ensemble/toolchain.yaml`. Loaded by the toolchain resolver, not invoked by name.
 ---
 
 # .NET Adapter

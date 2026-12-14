@@ -284,7 +284,7 @@ function handler(call) {
     rosterSource = 'default';
   }
 
-  const entries = discoverAgents({ env: call.env, projectRoot: call.projectRoot });
+  const entries = discoverAgents({ env: call.env, projectRoot: call.projectRoot, pluginRoot: call.pluginRoot });
   const aliasMap = buildAliasMap(entries);
   const ids = new Set(entries.map(entry => entry.id));
 

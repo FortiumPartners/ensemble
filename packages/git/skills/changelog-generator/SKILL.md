@@ -1,6 +1,6 @@
 ---
 name: changelog-generator
-description: Generate a categorized changelog from conventional commits with breaking-change detection and version-bump suggestion. Use when preparing release notes from conventional commits; not for repos lacking conventional commit format.
+description: "Generate a categorized changelog from conventional commits, with breaking-change detection and a version-bump suggestion. Use when preparing release notes; not for repos without conventional commits."
 ---
 
 # Changelog Generator Skill

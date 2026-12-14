@@ -1,6 +1,6 @@
 ---
 name: adapter-test-runner-default
-description: Default `test-runner` toolchain adapter (TRD-2026-8d825f54 TRD-043, PRD REQ-006). Loaded by the toolchain resolver, not invoked directly by name. Dispatches to one of five shipped per-language test runner scripts via `framework`.
+description: Default `test-runner` toolchain adapter; dispatches to one of five per-language runner scripts via `framework`. Loaded by the toolchain resolver, not invoked by name.
 ---
 
 # Default Test Runner Adapter

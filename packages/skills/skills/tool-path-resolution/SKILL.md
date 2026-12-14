@@ -1,6 +1,6 @@
 ---
 name: tool-path-resolution
-description: Resolve the on-disk path of an internal monorepo CLI or shell script across checkout, legacy, plugin and Pi/OMP bundle installs. Use when a command must locate a repo tool at runtime; not for paths already resolved.
+description: Resolve the on-disk path of a monorepo CLI or script across checkout, plugin and Pi/OMP installs. Use when a command must locate a repo tool at runtime; not for paths already resolved.
 ---
 
 <!-- DO NOT EDIT - Generated from authoritative package sources by npm run generate:skills -->

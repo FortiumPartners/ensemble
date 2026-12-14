@@ -1,7 +1,7 @@
 ---
 name: staleness-gate
 description: >-
-  Detect whether a TRD is stale before implementation and invoke
+  Detect whether a TRD is stale before implementation and run
   /ensemble-refine-trd to refresh it, halting if refinement fails. Use before
   implementing a TRD; not after implementation is underway without a resume
   check.

@@ -1,6 +1,6 @@
 # detect-stack Reference
 
-Complete reference for the `detect-stack` skill. [SKILL.md](./SKILL.md) has the quick reference, the axis sections and the envelope summary.
+Complete reference for the `detect-stack` skill. [SKILL.md](./SKILL.md) has the quick reference and the envelope summary; the per-axis sections are in `references/framework.md`, `references/test-runners.md`, `references/tooling.md` and `references/cloud-providers.md`, and the pattern configuration is in `references/configuration.md`.
 
 ## Locating the script
 

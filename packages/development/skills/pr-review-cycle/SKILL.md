@@ -1,6 +1,6 @@
 ---
 name: pr-review-cycle
-description: Deterministic local review, head-bound remote review and merge gate for a PR; a PR review never fixes, and fixing is a separate step, operator-selected unless pre-publication. Bounded-round status contract, resumable untracked review-state report. Use when a command needs REVIEW_COMPLETE/REVIEW_PENDING/REVIEW_BLOCKED before publishing or closing a PR; not for ad-hoc "review this diff" requests with no PR boundary (use `pr-review-remediation` directly).
+description: "Deterministic local review, head-bound remote review and merge gate for a PR; a review never fixes, and fixing is a separate step, operator-selected unless pre-publication. Use when a command needs REVIEW_COMPLETE/REVIEW_PENDING/REVIEW_BLOCKED before publishing or closing a PR; not for ad-hoc diff review (use `pr-review-remediation`)."
 ---
 
 # PR Review Cycle

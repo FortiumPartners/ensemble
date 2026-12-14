@@ -1,6 +1,6 @@
 ---
 name: implement-trd-tasks-reference
-description: On-demand reference for /ensemble:implement-trd-tasks — branch intent and stacked-PR branch handling, PR creation per backend, combined-workstream mode, resume and failure recovery. Read only the section the command points you at; not a standalone workflow.
+description: "On-demand reference for /ensemble:implement-trd-tasks: stacked-PR branches, PR creation per backend, combined-workstream mode, resume and failure recovery. Read only the section the command points you at."
 ---
 
 # implement-trd-tasks reference

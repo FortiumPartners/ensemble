@@ -1,6 +1,6 @@
 ---
 name: pr-review-eval
-description: Add an escaped bug (incident or revert) to the reviewer eval set as a code-owner-confirmed case, and run the eval set when reviewer rules, prompts or model change - score each case, compare with the previous run, report regressions. Use when a maintainer says "add this incident to the eval set" or "run the reviewer eval"; do not use to review a PR (that is `pr-review-cycle`) or to compute cohort review metrics (that is `pr-review-cli.js metrics`).
+description: "Add an escaped bug to the reviewer eval set, or run the eval set and report regressions. Use when a maintainer says \"add this incident to the eval set\" or \"run the reviewer eval\"; do not use to review a PR (`pr-review-cycle`) or compute cohort metrics (`pr-review-cli.js metrics`)."
 ---
 
 # PR Review Eval

@@ -1,6 +1,6 @@
 ---
 name: staleness-gate
-description: Detect whether a TRD is stale before implementation and invoke /ensemble:refine-trd to refresh it, halting if refinement fails. Use before implementing a TRD; not after implementation is underway without a resume check.
+description: Detect whether a TRD is stale before implementation and run /ensemble:refine-trd to refresh it, halting if refinement fails. Use before implementing a TRD; not after implementation is underway without a resume check.
 ---
 
 <!-- DO NOT EDIT - Generated from authoritative package sources by npm run generate:skills -->

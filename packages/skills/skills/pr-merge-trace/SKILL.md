@@ -1,6 +1,6 @@
 ---
 name: pr-merge-trace
-description: Record a per-run span trace for /ensemble-pr-merge with the toolchain-cli trace verbs, and embed a trace_summary in the final report. Use when /ensemble-pr-merge runs; observational only, never changes a merge decision, not for other commands.
+description: Record a per-run span trace for /ensemble-pr-merge and embed a trace_summary in its final report. Use when /ensemble-pr-merge runs; observational only, not for other commands.
 ---
 
 <!-- DO NOT EDIT - Generated from authoritative package sources by npm run generate:skills -->
