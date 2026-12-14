@@ -137,6 +137,10 @@ const proseResult = (agent, head, extra = {}) => ({
   ...extra,
 });
 
+/** What an agent does with a `resultTemplate`: replace each `FILL: ` value with its own text and keep the rest. */
+const fillTemplate = template =>
+  JSON.parse(JSON.stringify(template), (key, value) => (typeof value === 'string' && value.startsWith('FILL: ') ? 'filled in' : value));
+
 const acceptedDir = fx => path.join(fx.root, '.ensemble', 'state', 'engine', RUN, 'accepted');
 
 describe('a verb that needs judgement returns a manifest', () => {
@@ -151,7 +155,7 @@ describe('a verb that needs judgement returns a manifest', () => {
     expect(baseHead).toBe(head);
     expect(agents).toHaveLength(1);
     expect(Object.keys(agents[0]).sort()).toEqual(
-      ['briefPath', 'deadlineAtIso', 'name', 'outPath', 'prompt', 'role', 'step'].sort()
+      ['briefPath', 'deadlineAtIso', 'name', 'outPath', 'prompt', 'resultTemplate', 'role', 'step'].sort()
     );
     expect(agents[0].outPath).toBe(`.ensemble/state/engine/${RUN}/results/pr-prose--prose.json`);
     expect(agents[0].deadlineAtIso).toBe(new Date((NOW + 900) * 1000).toISOString());
@@ -168,6 +172,20 @@ describe('a verb that needs judgement returns a manifest', () => {
     expect(git(fx, ['status', '--porcelain'])).toBe('');
   });
 
+  test('every agent carries a resultTemplate the engine itself builds from the brief, and the prompt points at it', () => {
+    const fx = featureRepo();
+    const { agents, baseHead } = manifest(fx);
+    expect(agents[0].resultTemplate).toEqual({
+      head: baseHead,
+      howToRevert: expect.stringMatching(/^FILL: /),
+      risk: expect.stringMatching(/^FILL: /),
+      role: 'pr-prose',
+      step: agents[0].step,
+    });
+    expect(agents[0].prompt).toContain('resultTemplate');
+    expect(fillTemplate(agents[0].resultTemplate).risk).toBe('filled in');
+  });
+
   test('the same input twice gives the same manifest', () => {
     const fx = featureRepo();
     expect(run(fx, ['fixture', 'prose']).stdout).toBe(run(fx, ['fixture', 'prose']).stdout);
@@ -181,6 +199,13 @@ describe('a verb that needs judgement returns a manifest', () => {
 });
 
 describe('implement accept records only a valid, current, still-applicable result', () => {
+  test('the pr-prose resultTemplate, filled in, is accepted as written', () => {
+    const fx = featureRepo();
+    const [agent] = manifest(fx).agents;
+    writeResult(fx, agent.outPath, fillTemplate(agent.resultTemplate));
+    expect(accept(fx, agent.step, agent.outPath).envelope).toMatchObject({ data: { ACCEPTED: true }, status: 'OK' });
+  });
+
   test('a schema-valid result under the results directory is recorded', () => {
     const fx = featureRepo();
     const [agent] = manifest(fx).agents;
@@ -432,6 +457,15 @@ describe('implement accept records only a valid, current, still-applicable resul
   describe('reviewer', () => {
     const result = (agent, head, base) => ({ base, findings: [], head, role: 'reviewer', step: agent.step, verdict: 'pass' });
 
+    test('the resultTemplate, filled in, is accepted', () => {
+      const fx = featureRepo();
+      commit(fx, 'one.txt');
+      const [agent] = manifest(fx, 'review').agents;
+      expect(agent.resultTemplate).toMatchObject({ base: fx.base, findings: [], role: 'reviewer', verdict: 'pass' });
+      writeResult(fx, agent.outPath, fillTemplate(agent.resultTemplate));
+      expect(accept(fx, agent.step, agent.outPath).envelope.status).toBe('OK');
+    });
+
     test('the dispatched base must be a strict ancestor of HEAD; a real ancestor is accepted', () => {
       const fx = featureRepo();
       commit(fx, 'one.txt');
@@ -527,6 +561,16 @@ describe('implement accept records only a valid, current, still-applicable resul
       const { agents, baseHead } = manifest(fx, 'build');
       return { agent: agents[0], head: baseHead };
     };
+
+    test('the resultTemplate, filled in, is accepted: it is the shape the agent no longer has to guess', () => {
+      const fx = builderRepo();
+      const { agent } = dispatch(fx);
+      expect(agent.resultTemplate).toMatchObject({ beads: ['bd-1', 'bd-2'], role: 'builder-wave', status: 'done', step: agent.step });
+      fx.tracker.setStatus('bd-1', 'closed');
+      fx.tracker.setStatus('bd-2', 'closed');
+      writeResult(fx, agent.outPath, fillTemplate(agent.resultTemplate));
+      expect(accept(fx, agent.step, agent.outPath).envelope.status).toBe('OK');
+    });
 
     test('done with every dispatched bead closed in the tracker is recorded', () => {
       const fx = builderRepo();
@@ -667,6 +711,26 @@ describe('a hand-off cannot be abandoned by ending the turn (a headless run ends
     expect(fs.existsSync(resultFile)).toBe(false); // and nothing was written for the agent
   });
 
+  test('the pending record carries the resultTemplate too, and a result written from it is accepted (every role)', () => {
+    const fx = featureRepo();
+    const [agent] = manifest(fx).agents;
+    const pending = run(fx, ['implement', 'accept', '--step', agent.step, '--result-file', path.join(fx.root, agent.outPath), '--wait-seconds', '1']);
+    const [record] = pending.envelope.data.agents;
+    expect(pending.envelope.data.pending).toBe(true);
+    expect(record.resultTemplate).toEqual(agent.resultTemplate);
+
+    // the self-authoring path the note allows: write the result from the pending record's template, then accept it
+    writeResult(fx, record.outPath, fillTemplate(record.resultTemplate));
+    expect(accept(fx, record.step, record.outPath).envelope).toMatchObject({ data: { ACCEPTED: true }, status: 'OK' });
+
+    // the same for a reviewer, and none is invented when no valid brief was ever written
+    const reviewer = manifest(fx, 'review').agents[0];
+    const waiting = run(fx, ['implement', 'accept', '--step', reviewer.step, '--result-file', path.join(fx.root, reviewer.outPath), '--wait-seconds', '1']);
+    expect(waiting.envelope.data.agents[0].resultTemplate).toEqual(reviewer.resultTemplate);
+    const ghost = run(fx, ['implement', 'accept', '--step', 'pr-prose--ghost', '--result-file', `.ensemble/state/engine/${RUN}/results/pr-prose--ghost.json`, '--wait-seconds', '1']);
+    expect(ghost.envelope.data.agents[0]).not.toHaveProperty('resultTemplate');
+  });
+
   test('a result that arrives during the wait is accepted', () => {
     const fx = featureRepo();
     const head = git(fx, ['rev-parse', 'HEAD']);
@@ -726,5 +790,43 @@ describe('a hand-off cannot be abandoned by ending the turn (a headless run ends
     const out = run(fx, ['implement', 'accept', '--step', agent.step, '--result-file', path.join(fx.root, agent.outPath), '--wait-seconds', value]);
 
     expect(out.envelope.status).toBe('INVALID_INPUT');
+  });
+});
+
+describe('the delegated builder-wave resultTemplate (what implement delegate hands out)', () => {
+  const { ROLES } = require('../lib/engine/roles');
+  const { validateInput } = require('../lib/engine/validate');
+  const brief = {
+    beads: ['bd-1'],
+    delegation: { retry: 0, rootEpicId: 'bd-0', trd: 'docs/TRD/w.md' },
+    head: 'a'.repeat(40),
+    instructions: 'build',
+    role: 'builder-wave',
+    step: 'builder-wave--wave',
+  };
+
+  test('carries every summary field the builder precondition requires, and validates once filled', () => {
+    const template = ROLES['builder-wave'].resultTemplate(brief);
+    for (const key of ['bead_counts', 'branch_state', 'ending_head', 'exit_code', 'last_task_closed', 'terminal_state']) {
+      expect(template).toHaveProperty(key);
+    }
+    expect(template.head).toBe(brief.head);
+    // ending_head must be replaced by the agent: the template must not pass for a real report.
+    expect(template.ending_head).toMatch(/^FILL: /);
+    expect(() => validateInput(template, ROLES['builder-wave'].resultSchema)).toThrow(/ending_head/);
+    expect(() => validateInput({ ...fillTemplate(template), ending_head: 'b'.repeat(40) }, ROLES['builder-wave'].resultSchema)).not.toThrow();
+  });
+
+  test('every role builds a template that validates against its own result schema once filled', () => {
+    const briefs = {
+      'builder-wave': brief,
+      'pr-prose': { base: 'c'.repeat(40), branch: 'feat/x', head: 'a'.repeat(40), role: 'pr-prose', step: 'pr-prose' },
+      reviewer: { base: 'c'.repeat(40), head: 'a'.repeat(40), prId: 'pr-1', role: 'reviewer', step: 'reviewer' },
+    };
+    for (const [role, b] of Object.entries(briefs)) {
+      const filled = { ...fillTemplate(ROLES[role].resultTemplate(b)) };
+      if (role === 'builder-wave') filled.ending_head = 'b'.repeat(40);
+      expect(() => validateInput(filled, ROLES[role].resultSchema)).not.toThrow();
+    }
   });
 });

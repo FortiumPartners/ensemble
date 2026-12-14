@@ -52,6 +52,9 @@ const DISPATCH_NOTE =
   '`implement accept` has returned: a headless run ends with your turn and abandons the work. If an agent was launched ' +
   'asynchronously, run the `next` call now: it waits for the result file, and a pending answer means run it again.';
 
+/** What a `resultTemplate` value the agent must replace begins with (see roles.js). */
+const TEMPLATE_FILL_MARKER = 'FILL: ';
+
 const AGENT_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 /** @returns {string} the run id the caller supplied with the global `--run-id` */
@@ -183,9 +186,12 @@ function handOff(call, { role, agents }) {
       name: agent.name,
       outPath: rel(outFile),
       prompt:
-        agent.prompt ||
+        (agent.prompt ? `${agent.prompt}\n` : '') +
         `Read ${rel(briefFile)} and write a JSON result for the ${role} role to ${rel(outFile)}. ` +
-          `Use exactly the result schema \`ensemble --describe\` publishes for ${role}; copy head and step from the brief.`,
+        `Start from this agent's resultTemplate: copy it, replace every value that begins with "${TEMPLATE_FILL_MARKER}" ` +
+        `and any other field the work changes (status, verdict, findings), and add nothing it does not have: the schema ` +
+        `\`ensemble --describe\` publishes for ${role} refuses unknown fields.`,
+      resultTemplate: ROLES[role].resultTemplate(brief),
       role,
       step,
     };
@@ -284,9 +290,21 @@ function pendingResult(call, { dirs, resultFile, role, runId, step, waitSeconds 
   const head = liveHead(call);
   const briefFile = path.join(dirs.briefs, `${step}.json`);
   const outPath = rel(resultFile);
+  // The note below allows writing the result by hand when no agent is working on it, which is exactly when the shape gets
+  // guessed: so this record carries the same template as the hand-off, built from the same brief (none when there is no valid brief).
+  const brief = readBrief(call, dirs, step, role);
   return needsAgent(
     {
-      agents: [{ ...(fs.existsSync(briefFile) ? { briefPath: rel(briefFile) } : {}), name: step, outPath, role, step }],
+      agents: [
+        {
+          ...(fs.existsSync(briefFile) ? { briefPath: rel(briefFile) } : {}),
+          name: step,
+          outPath,
+          ...(isResult(brief) ? {} : { resultTemplate: ROLES[role].resultTemplate(brief) }),
+          role,
+          step,
+        },
+      ],
       baseHead: isResult(head) ? null : head,
       dispatch: DISPATCH_NOTE,
       note: `no result file at ${outPath} after waiting ${waitSeconds} s. The agent is still working or has not started: run the next call to keep waiting. Only if no agent is working on it, write the result yourself.`,

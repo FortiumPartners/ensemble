@@ -154,6 +154,15 @@ function handoff(call, json) {
     runner: { ...rest, status },
     runnerStatus: status,
   };
+  // The files `--triage-file` and `--adjudications-file` take, ready to fill: models guessed their shape and were refused.
+  if (status === 'TRIAGE') data.resultTemplate = { additionalCandidates: [] };
+  if (status === 'ADJUDICATE') {
+    data.resultTemplate = json.adjudicate.map(item => ({
+      disposition: 'FILL: fix | deferred | not-applicable',
+      id: item.id,
+      reason: 'FILL: why this disposition',
+    }));
+  }
   const extra = [];
   if (status === 'TRIAGE') extra.push('--triage-file', '<file with {"additionalCandidates": [...]}>');
   if (status === 'ADJUDICATE') extra.push('--adjudications-file', '<file with [{id, disposition, reason}]>');

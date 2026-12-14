@@ -293,6 +293,26 @@ describe('collect relays the runner\'s next step', () => {
     expect(runner.calls()[3].payload.adjudications).toEqual(decisions);
   });
 
+  test('ADJUDICATE and TRIAGE hand out a template for the file the model must write, and a filled one reaches the runner', () => {
+    const fx = reviewRepo();
+    const triage = { candidates: [{ id: 'c1' }], ok: true, runId: REVIEW_RUN, status: 'TRIAGE' };
+    const adjudicate = { adjudicate: [{ id: 'f1' }, { id: 'f2' }], ok: true, runId: REVIEW_RUN, status: 'ADJUDICATE' };
+    const runner = stubRunner(fx, [triage, adjudicate, adjudicate]);
+
+    expect(run(fx, runner, COLLECT()).envelope.data.resultTemplate).toEqual({ additionalCandidates: [] });
+
+    const template = run(fx, runner, COLLECT()).envelope.data.resultTemplate;
+    expect(template.map(entry => entry.id)).toEqual(['f1', 'f2']);
+    for (const entry of template) {
+      expect(Object.keys(entry).sort()).toEqual(['disposition', 'id', 'reason']);
+      expect(entry.disposition).toMatch(/^FILL: /);
+    }
+    const filled = template.map(entry => ({ ...entry, disposition: 'deferred', reason: 'tracked elsewhere' }));
+    fs.writeFileSync(path.join(fx.root, 'adj.json'), JSON.stringify(filled));
+    run(fx, runner, COLLECT('--adjudications-file', 'adj.json'));
+    expect(runner.calls()[2].payload.adjudications).toEqual(filled);
+  });
+
   test('a malformed payload file is INVALID_INPUT and the runner is not called', () => {
     const fx = reviewRepo();
     const runner = stubRunner(fx, [dispatch(fx)]);

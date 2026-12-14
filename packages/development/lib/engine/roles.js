@@ -133,6 +133,15 @@ function prProsePrecondition(call, result, brief) {
   return null;
 }
 
+/** What a template field the agent must replace starts with, so an unfilled one is easy to see and never passes for real. */
+const FILL = 'FILL: ';
+
+/**
+ * Each role's `resultTemplate(brief)` is a result that already satisfies the role's result schema: the binding fields
+ * (`head`, `role`, `step`) and every field the brief fixes come from the brief, and the rest hold a value of the right type.
+ * A string starting with `FILL: ` is the agent's to replace with what it actually found. Models guessed the shape from
+ * prose and were refused with `INVALID_INPUT`; a template is the shape, so there is nothing to guess.
+ */
 const ROLES = Object.freeze({
   'builder-wave': {
     briefSchema: schema(
@@ -156,6 +165,25 @@ const ROLES = Object.freeze({
     deadlineSeconds: 7200,
     description: 'run /ensemble:beads-build for the listed beads',
     precondition: builderWavePrecondition,
+    resultTemplate: brief => ({
+      beads: [...brief.beads],
+      ...(brief.delegation
+        ? {
+            bead_counts: { closed: 0, open: 0, total: 0 },
+            branch_state: `${FILL}the branch state after the wave`,
+            ending_head: `${FILL}output of git rev-parse HEAD after the wave`,
+            exit_code: 0,
+            last_task_closed: null,
+            output: '',
+            terminal_state: 'complete',
+          }
+        : {}),
+      head: brief.head,
+      role: brief.role,
+      status: 'done',
+      step: brief.step,
+      summary: `${FILL}what the wave did, in a few sentences`,
+    }),
     resultSchema: schema(
       'builder-wave',
       {
@@ -187,6 +215,13 @@ const ROLES = Object.freeze({
     deadlineSeconds: 900,
     description: 'write the Risk and How-to-revert text of a pull request',
     precondition: prProsePrecondition,
+    resultTemplate: brief => ({
+      head: brief.head,
+      howToRevert: `${FILL}how to revert this pull request`,
+      risk: `${FILL}what could go wrong when this merges`,
+      role: brief.role,
+      step: brief.step,
+    }),
     resultSchema: schema('pr-prose', { howToRevert: TEXT, risk: TEXT }, ['howToRevert', 'risk']),
   },
   reviewer: {
@@ -194,6 +229,14 @@ const ROLES = Object.freeze({
     deadlineSeconds: 1800,
     description: 'review one round of a diff and report findings',
     precondition: reviewerPrecondition,
+    resultTemplate: brief => ({
+      base: brief.base,
+      findings: [],
+      head: brief.head,
+      role: brief.role,
+      step: brief.step,
+      verdict: 'pass',
+    }),
     resultSchema: schema(
       'reviewer',
       {
