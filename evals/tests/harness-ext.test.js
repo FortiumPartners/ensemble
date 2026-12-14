@@ -457,6 +457,106 @@ describe('eval setup: run in the sandbox', () => {
     expect(entries).toEqual(['/usr/bin', '/bin']);
   });
 
+  test('a PATH entry that is a symlink into the checkout is checkout-local, and so is a checkout reached by another spelling', () => {
+    fs.mkdirSync(t.sub('repo'), { recursive: true });
+    const repoRoot = fs.realpathSync(t.sub('repo'));
+    const checkoutBin = path.join(repoRoot, 'packages', 'full', 'bin');
+    fs.mkdirSync(checkoutBin, { recursive: true });
+    const link = path.join(t.sub('links'), 'bin-link');
+    fs.mkdirSync(path.dirname(link), { recursive: true });
+    fs.symlinkSync(checkoutBin, link);
+    const rootLink = path.join(t.sub('links'), 'root-link');
+    fs.symlinkSync(repoRoot, rootLink);
+    fs.mkdirSync(t.sub('system'), { recursive: true });
+    const system = fs.realpathSync(t.sub('system'));
+
+    // an entry that is a symlink to the checkout's bin
+    expect(setupLib.safePathEntries([link, system].join(path.delimiter), repoRoot)).toEqual([system]);
+    // the checkout named through a symlinked root, entries spelled the real way and through the link
+    expect(setupLib.safePathEntries([checkoutBin, system].join(path.delimiter), rootLink)).toEqual([system]);
+    expect(setupLib.safePathEntries([path.join(rootLink, 'packages', 'full', 'bin'), system].join(path.delimiter), repoRoot)).toEqual([system]);
+    // an entry that does not exist yet is judged by where it would be, through its nearest existing ancestor
+    expect(setupLib.safePathEntries([path.join(link, 'later'), system].join(path.delimiter), repoRoot)).toEqual([system]);
+    // control: an unrelated symlink stays
+    const otherLink = path.join(t.sub('links'), 'sys-link');
+    fs.symlinkSync(system, otherLink);
+    expect(setupLib.safePathEntries(otherLink, repoRoot)).toEqual([otherLink]);
+  });
+
+  describe('run.js applies the filter and gives each arm its own ensemble CLI', () => {
+    const { runScenario } = require('../run');
+    const REPO_ROOT = path.resolve(__dirname, '..', '..');
+    // arms.buildJob only reads these fields of an eval
+    const ev = { id: 'e', skill: SKILL, package: 'development', prompt: 'p', invocation: 'explicit', command: '/c', sharedPackages: [], sandboxPath: [] };
+
+    const pathSeenBy = async (arm, parentPath, repoRoot = REPO_ROOT) => {
+      const scenarioDir = t.sub('rsc'); fs.mkdirSync(path.join(scenarioDir, 'fixture'), { recursive: true });
+      fs.writeFileSync(path.join(scenarioDir, 'fixture', 'a.txt'), 'a');
+      const seen = [];
+      const runner = { run: async (job) => { seen.push(job.env.PATH); return { exitCode: 0, transcript: '', commands: [], stderr: '', timedOut: false }; } };
+      await runScenario({ id: 'rs', type: 'agent', scenarioDir, graders: [], prompt: 'p' }, {
+        arm, ev, runner, bin: 'claude', workdir: t.sub('rwork'), credentials: [], parentEnv: { PATH: parentPath }, timeoutMs: 5000, repoRoot,
+      });
+      expect(seen).toHaveLength(1);
+      return seen[0].split(path.delimiter);
+    };
+    const reach = (entries) => setupLib.resolveBinary('ensemble', entries);
+
+    test('a symlinked checkout entry and another checkout\'s ensemble never reach the baseline; the with-skill arm gets this checkout\'s own', async () => {
+      const link = path.join(t.sub('wl'), 'link-to-checkout-bin');
+      fs.mkdirSync(path.dirname(link), { recursive: true });
+      fs.symlinkSync(path.join(REPO_ROOT, 'packages', 'full', 'bin'), link);
+      // another checkout's launcher, outside this repo root, as a sibling worktree or an npm link leaves on PATH
+      const other = t.sub('other-checkout-bin'); fs.mkdirSync(other, { recursive: true });
+      fs.writeFileSync(path.join(other, 'ensemble'), '#!/bin/sh\necho other\n', { mode: 0o755 });
+      const parent = [link, other, '/usr/bin', '/bin'].join(path.delimiter);
+
+      const baseline = await pathSeenBy('baseline', parent);
+      expect(baseline).not.toContain(link);
+      expect(baseline).toEqual(expect.arrayContaining([other, '/usr/bin']));
+      const masked = reach(baseline);
+      expect(masked).toMatch(/ensemble-cli-mask\/ensemble$/);
+      expect(spawnSync(masked, ['next'], { encoding: 'utf8' })).toMatchObject({ status: 127 });
+
+      const withSkill = await pathSeenBy('with-skill', parent);
+      expect(withSkill).not.toContain(link);
+      expect(reach(withSkill)).toBe(path.join(REPO_ROOT, 'packages', 'full', 'bin', 'ensemble'));
+    });
+
+    test('the CLI mask is written once and never rewritten in place: scenarios sharing a workdir cannot see a truncated ensemble', () => {
+      const dir = t.sub('maskdir'); fs.mkdirSync(dir, { recursive: true });
+      const first = setupLib.makeCliMask(dir);
+      const file = path.join(first, 'ensemble');
+      const before = fs.statSync(file);
+      for (let i = 0; i < 50; i += 1) expect(setupLib.makeCliMask(dir)).toBe(first);
+      const after = fs.statSync(file);
+      expect([after.ino, after.mtimeMs]).toEqual([before.ino, before.mtimeMs]); // an existing correct mask is not touched
+      expect(spawnSync(file, [], { encoding: 'utf8' })).toMatchObject({ status: 127 });
+
+      // a wrong mask is replaced by renaming a complete file over it: the old inode is left intact, never truncated
+      const held = fs.openSync(file, 'r');
+      fs.writeFileSync(file, '#!/bin/sh\nexit 0\n');
+      setupLib.makeCliMask(dir);
+      expect(spawnSync(file, [], { encoding: 'utf8' })).toMatchObject({ status: 127 });
+      expect(fs.readdirSync(first)).toEqual(['ensemble']); // no temp file left behind
+      fs.closeSync(held);
+    });
+
+    test('the with-skill CLI actually runs from the plugin bin on the filtered PATH', async () => {
+      // the launcher is `#!/usr/bin/env node`: node's own directory stays on PATH, as it would for the agent
+      const withSkill = await pathSeenBy('with-skill', [path.dirname(process.execPath), '/usr/bin', '/bin'].join(path.delimiter));
+      const run = spawnSync(reach(withSkill), ['--describe'], { encoding: 'utf8', env: { PATH: withSkill.join(path.delimiter) } });
+      expect(run.status).toBe(0);
+      expect(run.stdout).toMatch(/implement/);
+    });
+
+    test('a baseline run can find no ensemble even when a PATH entry is the checkout itself', async () => {
+      const baseline = await pathSeenBy('baseline', [path.join(REPO_ROOT, 'packages', 'full', 'bin'), '/usr/bin', '/bin'].join(path.delimiter));
+      expect(baseline).not.toContain(path.join(REPO_ROOT, 'packages', 'full', 'bin'));
+      expect(spawnSync(reach(baseline), [], { encoding: 'utf8' }).status).toBe(127);
+    });
+  });
+
   test('setup runs with a bounded time: a command that outlives its limit fails the setup', () => {
     const dir = t.sub('b'); fs.mkdirSync(dir);
     const started = Date.now();

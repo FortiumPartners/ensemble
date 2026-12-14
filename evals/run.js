@@ -155,6 +155,13 @@ async function runScenario(scenario, run) {
     const env = envlib.buildEnv({ parent: parentEnv, credentials, home: ciHome || agentHome || undefined });
     // Keep checkout-local executables out of the agent PATH so baseline runs cannot use the code under evaluation.
     env.PATH = setupLib.safePathEntries(env.PATH, repoRoot).join(path.delimiter);
+    // The `ensemble` CLI ships in the FULL bundle's `bin/` (packages/full/bin, with `jira`; the development package has none, so a
+    // development-only install has no `ensemble`). The with-skill arm gets this checkout's, first on PATH, as installing the full
+    // bundle would; the baseline arm has none, whatever other checkout's `ensemble` the machine's PATH holds (a mask that answers
+    // "command not found"). Only the skill evals that drive the engine (ensemble-implement-trd-tasks) call `ensemble`; for the rest
+    // this entry has no consumer, and an eval's own stub binaries (`sandboxPath`) are put ahead of both below.
+    if (run.arm === 'with-skill') env.PATH = [path.join(repoRoot, 'packages', 'full', 'bin'), env.PATH].filter(Boolean).join(path.delimiter);
+    else if (run.arm === 'baseline') env.PATH = [setupLib.makeCliMask(workdir), env.PATH].filter(Boolean).join(path.delimiter);
     // `sandboxPath`: fixture directories (stub binaries) first on the AGENT's PATH only. The checks' environment below never gets them:
     // a binary the agent plants there must not be able to stand in for `node` or `sh` when a check runs.
     if (Array.isArray(scenario.sandboxPath) && scenario.sandboxPath.length) {
