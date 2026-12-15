@@ -169,9 +169,9 @@ jobs:
           git archive "$PREVIOUS_TAG" packages | tar -x -C "$scratch"
           ln -s "$GITHUB_WORKSPACE/node_modules" "$scratch/node_modules"
           mkdir -p release-spend-baseline-results
-          spent=$(node -e "const r=require('./$CURRENT_REPORT'); console.log(r.totalCostUsd)")
-          remaining=$(node -e "console.log(Math.max(0, Number('$EVAL_MAX_USD') - Number('$spent')).toFixed(2))")
-          test "$remaining" != "0.00" || { echo 'Combined release spend cap exhausted before historical bootstrap.' >&2; exit 2; }
+          # What loop 1 actually spent is the harness's suite total (both arms, judges included), not the report's with-skill-only
+          # figure. The script refuses unusable evidence or an exhausted cap, so loop 2 is never started on a guess.
+          remaining=$(node scripts/release-spend-remaining.js --results-dir evals/results --cap "$EVAL_MAX_USD" --report "$CURRENT_REPORT" --model claude-sonnet-5-5 --runtime claude) || { echo 'Combined release spend cap exhausted or the first loop spend is unreadable; refusing the historical bootstrap.' >&2; exit 2; }
           EVALS_REPO_ROOT="$scratch" EVALS_RESULTS_DIR="$GITHUB_WORKSPACE/release-spend-baseline-results" EVALS_CACHE_DIR="$GITHUB_WORKSPACE/evals/cache" node evals/run.js --runtime claude --model claude-sonnet-5-5 --repeats 3 --scenarios "$EVAL_SCENARIOS" --max-usd "$remaining" --allow-env CLAUDE_CODE_OAUTH_TOKEN
           previous_packages_tree=$(git rev-parse "$PREVIOUS_TAG^{commit}:packages")
           node scripts/release-spend-report.js --results-dir release-spend-baseline-results --output release-spend-baseline/release-spend.json --release-version "$PREVIOUS_TAG" --source-commit "$PREVIOUS_TAG" --packages-tree "$previous_packages_tree" --evals-tree "$EVALS_TREE" --eval-config "$EVAL_CONFIG"
