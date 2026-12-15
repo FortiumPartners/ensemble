@@ -52,9 +52,9 @@ try the canonical monorepo root via `git rev-parse --show-toplevel 2>/dev/null`
 legacy CWD-relative `packages/development/lib/trd-cli.js` for backward
 compatibility; finally check `${ENSEMBLE_ROOT}/packages/development/lib/trd-cli.js`. If none
 exist OR `which node` fails: print the same error used there ("ERROR:
-Node.js and the TRD CLI (lib/trd-cli.js) are required for deterministic TRD
-parsing. Ensure Node.js is installed and the ensemble-development plugin is
-present.") and treat this as a `PARSE-FAILURE` gap (see below) — this gate
+Node.js and the TRD CLI (lib/trd-cli.js) are required. Ensure Node.js is
+installed and the ensemble-development or ensemble-pi plugin bundle is present.")
+and treat this as a `PARSE-FAILURE` gap (see below) — this gate
 must never silently skip itself just because tooling is unavailable.
 
 ```bash
