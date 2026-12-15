@@ -2,6 +2,7 @@
 name: ensemble-beads-build-wave
 description: "Run a single beads-build wave (one work-graph.plan/work-graph.ready schedule + concurrent Task() dispatch + barrier) and emit a JSON summary suitable for the parent loop"
 user-invocable: false
+model: "sonnet"
 metadata:
   version: "1.4.1"
   category: implementation

@@ -1,6 +1,7 @@
 ---
 name: ensemble-implement-trd-tasks
 description: "Implement TRD with beads project management — persistent bead hierarchy, dependency-aware execution via toolchain-cli tracker/work-graph capabilities, and cross-session resumability"
+model: "sonnet"
 metadata:
   version: "3.2.1"
   category: implementation

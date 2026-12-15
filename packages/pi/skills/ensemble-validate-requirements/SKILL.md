@@ -4,6 +4,7 @@ description: >-
   Pre-implementation traceability gate — validates REQ-NNN coverage and TEST
   task pairing between PRD and TRD
 disable-model-invocation: true
+model: sonnet
 metadata:
   version: 2.0.0
   category: planning

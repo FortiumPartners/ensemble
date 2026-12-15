@@ -4,6 +4,7 @@ description: >-
   Post-implementation REQ->AC->code traceability verifier - chains PRD
   requirements through TRD tasks to code and tests and writes a proof report
 disable-model-invocation: true
+model: sonnet
 metadata:
   version: 2.0.0
   category: planning

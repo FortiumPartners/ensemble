@@ -108,10 +108,8 @@ function read(relPath) {
   return fs.readFileSync(file, 'utf8');
 }
 
-/** Word count the prompt-budget ratchet uses: whitespace-separated tokens. */
-function words(text) {
-  return text.split(/\s+/).filter(Boolean).length;
-}
+/** The ratchet's own word count (it leaves a front-matter `model:` line out), so this cannot drift from it. */
+const { countWords: words } = require('../lib/prompt-budget');
 
 describe('TRD task check families', () => {
   test('the assertion list is not empty, so a passing run measured something', () => {

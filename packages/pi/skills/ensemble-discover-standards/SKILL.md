@@ -4,6 +4,7 @@ description: >-
   Analyze codebase and extract coding conventions into a standards/ directory
   with index.yml
 disable-model-invocation: true
+model: sonnet
 metadata:
   version: 1.0.0
   category: analysis

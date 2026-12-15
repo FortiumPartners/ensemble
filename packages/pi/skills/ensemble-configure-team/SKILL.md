@@ -4,6 +4,7 @@ description: >-
   Analyze TRD complexity and auto-configure team roles, agent assignments, and
   marketplace plugins
 disable-model-invocation: true
+model: opus
 metadata:
   version: 1.1.5
   category: planning

@@ -4,6 +4,7 @@ description: >-
   Drive an open PR to green and merged by dispatching one subagent per failing
   CI check and unresolved review thread, routed through the correct orchestrator
 disable-model-invocation: true
+model: opus
 metadata:
   version: 2.4.2
   category: git

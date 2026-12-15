@@ -2,6 +2,7 @@
 name: ensemble-analyze-complexity
 description: Score work complexity and choose an adaptive Ensemble planning route
 disable-model-invocation: true
+model: sonnet
 metadata:
   version: 1.1.0
   category: planning

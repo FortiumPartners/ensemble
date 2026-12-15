@@ -3,6 +3,7 @@ name: ensemble-refine-trd
 description: >-
   Refine and enhance existing TRD with stakeholder feedback and additional
   detail
+model: opus
 metadata:
   version: 2.7.0
   category: planning

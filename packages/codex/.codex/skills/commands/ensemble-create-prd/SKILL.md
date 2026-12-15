@@ -1,6 +1,7 @@
 ---
 name: ensemble-create-prd
 description: "Create a Product Requirements Document through structured elicitation, research and adversarial self-review, or from a meeting summary with --from-meeting. Use when the user wants to write, draft or spec a PRD, product requirements or a feature specification, even without saying \"PRD\"."
+model: "opus"
 metadata:
   version: "2.7.0"
   category: planning

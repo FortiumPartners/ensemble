@@ -1,6 +1,7 @@
 ---
 name: ensemble-refine-prd
 description: "Refine and enhance existing PRD with stakeholder feedback and additional detail, or from a meeting summary with --from-meeting"
+model: "opus"
 metadata:
   version: "2.9.0"
   category: planning

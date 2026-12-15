@@ -4,6 +4,7 @@ description: >-
   List open Beads issues for triage via the toolchain-cli tracker abstraction
   (tracker.list / work-graph.plan)
 disable-model-invocation: true
+model: haiku
 metadata:
   version: 2.0.0
   category: implementation

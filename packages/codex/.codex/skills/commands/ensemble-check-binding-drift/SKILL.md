@@ -2,6 +2,7 @@
 name: ensemble-check-binding-drift
 description: "Detect drift between a PRD's acceptance-criteria steps and the Reqnroll step bindings on disk"
 disable-model-invocation: true
+model: "haiku"
 metadata:
   version: "1.0.0"
   category: testing

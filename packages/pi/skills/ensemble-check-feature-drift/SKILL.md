@@ -4,6 +4,7 @@ description: >-
   Detect drift between a PRD's acceptance criteria and its generated Gherkin
   feature files
 disable-model-invocation: true
+model: haiku
 metadata:
   version: 1.0.0
   category: quality

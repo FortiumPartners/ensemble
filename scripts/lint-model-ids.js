@@ -11,6 +11,7 @@ const path = require('path');
 const fs = require('fs');
 
 const ROOT = path.resolve(__dirname, '..');
+const { findSkillModelDrift } = require('./lib/skill-model-drift');
 
 function findYamlFiles() {
   const results = [];
@@ -91,8 +92,11 @@ function main() {
     }
   }
 
+  // A skill-backed command's tier only takes effect through the skill's own front matter.
+  errors.push(...findSkillModelDrift(ROOT));
+
   if (errors.length > 0) {
-    console.error('Model ID lint FAILED — unknown model values:');
+    console.error('Model ID lint FAILED:');
     errors.forEach(e => console.error('  ' + e));
     process.exit(1);
   } else {

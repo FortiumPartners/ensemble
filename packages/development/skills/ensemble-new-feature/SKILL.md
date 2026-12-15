@@ -2,6 +2,7 @@
 name: ensemble-new-feature
 description: "Resumable, checkpointed workflow from an idea through PRD, TRD, bead planning, and approved implementation, with an optional PR."
 disable-model-invocation: true
+model: "sonnet"
 metadata:
   version: "1.0.0"
   category: implementation
