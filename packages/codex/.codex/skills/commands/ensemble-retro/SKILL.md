@@ -35,7 +35,7 @@ Establish the starting ref and release label
 
 List merged PRs and closed beads in the range
 
-- Resolve TOOLCHAIN_CLI (RELATIVE_PATH packages/development/lib/toolchain-cli.js) with the tool-path-resolution skill (skills/tool-path-resolution/SKILL.md). Run: node "$TOOLCHAIN_CLI" preflight --require tracker.list --require workflow.log --require tracker.create [add --non-interactive when FOREMAN_TASK_TITLE is set] --json; on a non-ok result print the error and HALT before any tracker call. tracker.create (optional) is only invoked later, after explicit user approval (Propose Follow-ups).
+- Resolve TOOLCHAIN_CLI (RELATIVE_PATH packages/development/lib/toolchain-cli.js) with the tool-path-resolution skill (.codex/skills/tool-path-resolution/SKILL.md). Run: node "$TOOLCHAIN_CLI" preflight --require tracker.list --require workflow.log --require tracker.create [add --non-interactive when FOREMAN_TASK_TITLE is set] --json; on a non-ok result print the error and HALT before any tracker call. tracker.create (optional) is only invoked later, after explicit user approval (Propose Follow-ups).
 - Run: node "$TOOLCHAIN_CLI" run workflow.log --arg ref=<range> --arg limit=1000 --json and keep the merge commits (one line each) from its commits list; plus node "$TOOLCHAIN_CLI" run host.change-request-list --arg filter="merged since <start-date>" --json (optional capability; {ok:false} -> no host adapter resolves or none is configured, skip the merged-PR list silently)
 - Run: node "$TOOLCHAIN_CLI" run tracker.list --json > a temp file; closed beads with closed_at inside the range are the shipped beads
 
@@ -43,7 +43,7 @@ List merged PRs and closed beads in the range
 
 Run the estimate-actual library over the beads export
 
-- Resolve ESTIMATE_ACTUAL (RELATIVE_PATH packages/development/lib/estimate-actual.js) with the tool-path-resolution skill (skills/tool-path-resolution/SKILL.md), then run: node $ESTIMATE_ACTUAL --issues-json <file>
+- Resolve ESTIMATE_ACTUAL (RELATIVE_PATH packages/development/lib/estimate-actual.js) with the tool-path-resolution skill (.codex/skills/tool-path-resolution/SKILL.md), then run: node $ESTIMATE_ACTUAL --issues-json <file>
 - Narrow its beads to the shipped set. Report count, median ratio, p90 ratio, and the beads with the largest ratio (actual/estimate) in either direction. Report withoutEstimate as a coverage gap. Actual time is created-to-closed wall clock, so state that it overstates effort
 
 #### Step 1.4: Compare Against PRD Success Metrics

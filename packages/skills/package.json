@@ -1,6 +1,6 @@
 {
   "name": "@sunstone-partners/ensemble-skills",
-  "version": "10.1.16",
+  "version": "10.1.19",
   "private": true,
   "description": "Generated runtime-neutral Ensemble skills and supporting tools"
 }

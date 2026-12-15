@@ -2,13 +2,14 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const yaml = require('js-yaml');
-const { generateCommandSkills } = require('../../../scripts/generate-codex/index.js');
+const { generateCommandSkills, sharedSkillNames, sharedSkillPointerRewrite } = require('../../../scripts/generate-codex/index.js');
 
 const { MIRROR_PACKAGES } = require('../../../scripts/lib/mirror-packages');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 const PACKAGE_DIR = path.join(ROOT, 'packages', 'codex');
 const CODEX_DIR = path.join(PACKAGE_DIR, '.codex');
+const rewriteSharedPointers = sharedSkillPointerRewrite(sharedSkillNames());
 
 describe('ensemble-codex package structure', () => {
   test('package.json exists and has expected package name', () => {
@@ -134,7 +135,8 @@ describe('ensemble-codex: skill-backed commands of the real sources', () => {
 
   test('each ships its skill byte for byte as the one skill of the command, with no wrapper beside it', () => {
     for (const { yamlFile, baseName, skill } of skillBackedCommands()) {
-      const source = fs.readFileSync(path.join(path.dirname(path.dirname(yamlFile)), 'skills', skill, 'SKILL.md'));
+      // Byte for byte, except that a pointer to a shared skill is rewritten to where the bundle carries it (#527).
+      const source = Buffer.from(rewriteSharedPointers(fs.readFileSync(path.join(path.dirname(path.dirname(yamlFile)), 'skills', skill, 'SKILL.md'), 'utf8')));
       const shipped = fs.readFileSync(path.join(commandsDir, skill, 'SKILL.md'));
       expect({ yamlFile, identical: shipped.equals(source) }).toEqual({ yamlFile, identical: true });
 
@@ -180,7 +182,7 @@ describe('ensemble-codex: skill-backed commands of the real sources', () => {
         });
       }
       for (const rel of references) {
-        const identical = fs.readFileSync(path.join(shippedDir, rel)).equals(fs.readFileSync(path.join(sourceDir, rel)));
+        const identical = fs.readFileSync(path.join(shippedDir, rel)).equals(Buffer.from(rewriteSharedPointers(fs.readFileSync(path.join(sourceDir, rel), 'utf8'))));
         expect({ yamlFile, rel, identical }).toEqual({ yamlFile, rel, identical: true });
       }
     }

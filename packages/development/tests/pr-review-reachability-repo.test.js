@@ -139,9 +139,9 @@ describe('TRD-037 AC-023-1: the real entry points reach the real behaviour', () 
  * What each runtime's installable bundle really carries.
  *
  * Claude is the baseline (the source packages). Pi vendors both the skills
- * and the CLI. Codex and OpenCode generate command artifacts but bundle only
- * FRAMEWORK skills -- `scripts/generate-codex/index.js` rewrites a fixed
- * framework list, and `scripts/generate-opencode` copies
+ * and the CLI. Codex bundles the shared core and development skills (and no CLI);
+ * OpenCode generates command artifacts but bundles only
+ * FRAMEWORK skills -- `scripts/generate-opencode` copies
  * `packages/<pkg>/skills/<pkg>/SKILL.md`, a skill named after its package,
  * which the multi-skill development package does not have. That is a real
  * reduction, and it is stated rather than papered over.
@@ -188,15 +188,20 @@ describe('TRD-037 AC-023-2: runtime equivalence, or a stated reduction', () => {
 
   test('Codex and OpenCode are REDUCED, and the report says so in words', () => {
     // The honest result for this checkout. Both runtimes get the command
-    // entry points, but neither bundles the pr-review procedure skills or a
-    // vendored CLI, so the behaviour is not equivalent and must not be
-    // reported as if it were.
-    for (const name of ['codex', 'opencode']) {
-      const entry = comparison.report.find((item) => item.runtime === name);
-      expect(entry.equivalent).toBe(false);
-      expect(entry.missingProcedures).toContain('pr-review-cycle');
-      expect(entry.reduction).toMatch(/pr-review-cycle/);
-    }
+    // entry points but neither vendors the pr-review CLI, so the behaviour is
+    // not equivalent and must not be reported as if it were. OpenCode also
+    // bundles none of the pr-review procedure skills; Codex does since #527
+    // (it ships the shared core and development skills), so only its CLI is missing.
+    const codex = comparison.report.find((item) => item.runtime === 'codex');
+    expect(codex.equivalent).toBe(false);
+    expect(codex.missingProcedures).toEqual([]);
+    expect(codex.missingSubcommands.length).toBeGreaterThan(0);
+    expect(codex.reduction).toMatch(/subcommands/);
+
+    const opencode = comparison.report.find((item) => item.runtime === 'opencode');
+    expect(opencode.equivalent).toBe(false);
+    expect(opencode.missingProcedures).toContain('pr-review-cycle');
+    expect(opencode.reduction).toMatch(/pr-review-cycle/);
 
     expect(comparison.equivalent).toBe(false);
     expect(comparison.reductions.length).toBeGreaterThan(0);

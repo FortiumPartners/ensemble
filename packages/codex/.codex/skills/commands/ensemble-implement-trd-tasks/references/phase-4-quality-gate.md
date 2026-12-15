@@ -6,4 +6,4 @@
 
 - A red gate under tdd, refactor or bug-fix is the user's decision (`NEEDS_CHOICE`: fix, skip or abort); characterization and flexible strategies record it as information. Never decide for them.
 - The PR's Risk and How to revert prose is yours (`NEEDS_AGENT`, role `pr-prose`): reference section 3. The engine inserts it unedited and refuses a body the grader rejects.
-- Review procedure: packages/development/skills/pr-review-cycle/SKILL.md (via tool-path-resolution); criteria: reference section 3. Only `localPhase == 'LOCAL_REVIEW_COMPLETE'` passes; anything else blocks with the story open, no PR and no branch append.
+- Review procedure: .codex/skills/pr-review-cycle/SKILL.md (via tool-path-resolution); criteria: reference section 3. Only `localPhase == 'LOCAL_REVIEW_COMPLETE'` passes; anything else blocks with the story open, no PR and no branch append.

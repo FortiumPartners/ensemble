@@ -16,6 +16,7 @@ const { execSync } = require('child_process');
 const yaml = require('js-yaml');
 
 const { readSkillProse } = require('../../../scripts/lib/skill-backed-command');
+const { sharedSkillNames, sharedSkillPointerRewrite } = require('../../../scripts/generate-codex/index.js');
 
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const SOURCE_PATH = path.join(__dirname, '../commands/fix-issue.yaml');
@@ -78,7 +79,12 @@ describe('fix-issue generated parity', () => {
     );
     // The Pi generator deliberately maps the Claude tool name AskUserQuestion to Pi's `ask`, in a
     // command's skill as in its prompt (packages/pi/src/transformers/skill-copier.ts).
-    const forTarget = (text) => (_label.startsWith('Pi') ? text.replaceAll('AskUserQuestion', 'ask') : text);
+    // The Codex generator rewrites a pointer to a shared skill to where its bundle carries it (#527).
+    const rewriteSharedPointers = sharedSkillPointerRewrite(sharedSkillNames());
+    const forTarget = (text) => {
+      if (_label.startsWith('Pi')) return text.replaceAll('AskUserQuestion', 'ask');
+      return _label.startsWith('Codex') ? rewriteSharedPointers(text) : text;
+    };
     sourceSteps.forEach((step, i) => {
       expect({ title: step.title, complete: rendered[i].text.includes(forTarget(step.text)) }).toEqual({
         title: step.title,

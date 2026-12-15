@@ -28,7 +28,7 @@ by phase. Beads are optional; without them the TRD's `- [x]` checkboxes are the 
 #### Step 1.1: Resolve the TRD and toolchain-cli
 
 $ARGUMENTS is a TRD path, or a slug to match under docs/TRD/ (filename stem, lowercased, hyphenated); if empty, list docs/TRD/*.md and ask.
-Resolve TRD_CLI and TOOLCHAIN_CLI (RELATIVE_PATH packages/development/lib/trd-cli.js and packages/development/lib/toolchain-cli.js) per the tool-path-resolution skill (skills/tool-path-resolution/SKILL.md).
+Resolve TRD_CLI and TOOLCHAIN_CLI (RELATIVE_PATH packages/development/lib/trd-cli.js and packages/development/lib/toolchain-cli.js) per the tool-path-resolution skill (.codex/skills/tool-path-resolution/SKILL.md).
 Run: node "$TOOLCHAIN_CLI" preflight --require tracker.list --require tracker.comments [add --non-interactive when FOREMAN_TASK_TITLE is set] --json; on a non-ok result print the error and HALT before calling either capability. This command has no side-effecting write and so never calls confirm-status/confirm-record.
 
 #### Step 1.2: Gather optional bead evidence
