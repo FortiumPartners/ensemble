@@ -84,7 +84,8 @@ var require_types = __commonJS(function(exports2) {
 // ../agent-core/dist/lifecycle-hooks/types.js
 var require_types2 = __commonJS(function(exports2) {
   Object.defineProperty(exports2, "__esModule", { value: true });
-  exports2.DEFAULT_PROMPT_TIMEOUT_MS = exports2.DEFAULT_SHELL_TIMEOUT_MS = undefined;
+  exports2.DEFAULT_PROMPT_TIMEOUT_MS = exports2.DEFAULT_SHELL_TIMEOUT_MS = exports2.BEAD_EVENT_NAMES = undefined;
+  exports2.BEAD_EVENT_NAMES = ["bead.created", "bead.started", "bead.finished"];
   exports2.DEFAULT_SHELL_TIMEOUT_MS = 5000;
   exports2.DEFAULT_PROMPT_TIMEOUT_MS = 30000;
 });
@@ -3331,13 +3332,51 @@ var require_config = __commonJS(function(exports2) {
     }
     return errors.length > before ? undefined : selection;
   }
+  function validateEvents(raw, handlers, errors) {
+    const events = {};
+    if (!(0, type_guards_1.isRecord)(raw)) {
+      errors.push({ path: "events", message: `"events" must be a mapping of bead event name to a list of handler names` });
+      return events;
+    }
+    for (const [name, list] of Object.entries(raw)) {
+      const at = `events.${name}`;
+      if (!types_1.BEAD_EVENT_NAMES.includes(name)) {
+        errors.push({
+          path: at,
+          message: `unknown event "${name}" (expected one of: ${types_1.BEAD_EVENT_NAMES.join(", ")}); command events are selected under "commands"`
+        });
+        continue;
+      }
+      if (!Array.isArray(list) || list.length === 0 || !list.every((n) => typeof n === "string")) {
+        errors.push({ path: at, message: `event "${name}" must be a non-empty list of handler names` });
+        continue;
+      }
+      const selected = [];
+      list.forEach((handlerName, i) => {
+        const entry = `${at}[${i}]`;
+        if (!Object.prototype.hasOwnProperty.call(handlers, handlerName)) {
+          errors.push({ path: entry, message: `event "${name}" references unknown handler "${handlerName}"` });
+          return;
+        }
+        if (handlers[handlerName]?.on_error === "block") {
+          errors.push({
+            path: entry,
+            message: `event "${name}" selects handler "${handlerName}" which has on_error "block"; bead events are observational and cannot block, so use on_error "continue"`
+          });
+        }
+        selected.push(handlerName);
+      });
+      events[name] = selected;
+    }
+    return events;
+  }
   function validateHooksConfig(raw, opts) {
     const errors = [];
     const fileExists = opts.fileExists ?? defaultFileExists;
     if (!(0, type_guards_1.isRecord)(raw)) {
       return { ok: false, errors: [{ path: "", message: "the hooks file must be a mapping with version, hooks and commands" }] };
     }
-    checkUnknownFields(raw, ["version", "hooks", "commands"], "", errors);
+    checkUnknownFields(raw, ["version", "hooks", "commands", "events"], "", errors);
     for (const e of errors)
       e.path = e.path.replace(/^\./, "");
     if (raw.version !== 1) {
@@ -3352,7 +3391,7 @@ var require_config = __commonJS(function(exports2) {
       }
     }
     const commands = {};
-    if (!(0, type_guards_1.isRecord)(raw.commands)) {
+    if (raw.commands === undefined && raw.events !== undefined) {} else if (!(0, type_guards_1.isRecord)(raw.commands)) {
       errors.push({ path: "commands", message: `"commands" must be a mapping of command name to its start/end selection` });
     } else {
       for (const [command, sel] of Object.entries(raw.commands)) {
@@ -3361,13 +3400,17 @@ var require_config = __commonJS(function(exports2) {
           commands[command] = result;
       }
     }
+    const events = raw.events === undefined ? undefined : validateEvents(raw.events, handlers, errors);
     if (errors.length > 0)
       return { ok: false, errors };
     const defined = {};
     for (const [name, h] of Object.entries(handlers))
       if (h)
         defined[name] = h;
-    return { ok: true, config: { version: 1, hooks: defined, commands } };
+    const config = { version: 1, hooks: defined, commands };
+    if (events && Object.keys(events).length > 0)
+      config.events = events;
+    return { ok: true, config };
   }
   function loadHooksConfig(projectRoot, opts) {
     const file = path.join(projectRoot, exports2.HOOKS_FILE_RELATIVE);
@@ -3387,11 +3430,14 @@ var require_config = __commonJS(function(exports2) {
 // ../agent-core/dist/lifecycle-hooks/payload.js
 var require_payload = __commonJS(function(exports2) {
   Object.defineProperty(exports2, "__esModule", { value: true });
-  exports2.SENSITIVE_VARIABLE_NAMES = exports2.SECRET_PATTERNS = exports2.REDACTION_MARKER = undefined;
+  exports2.BEAD_FIELD_MAX_CHARS = exports2.SENSITIVE_VARIABLE_NAMES = exports2.SECRET_PATTERNS = exports2.REDACTION_MARKER = undefined;
   exports2.redactText = redactText;
   exports2.buildStartEvent = buildStartEvent;
   exports2.buildEndEvent = buildEndEvent;
   exports2.serializeEvent = serializeEvent;
+  exports2.buildBeadEvent = buildBeadEvent;
+  exports2.serializeBeadEvent = serializeBeadEvent;
+  var types_1 = require_types2();
   exports2.REDACTION_MARKER = "[REDACTED]";
   var VALUE = String.raw`"[^"]*(?:"|$)|'[^']*(?:'|$)|\S+`;
   var SECRET_WORDS = String.raw`api[_-]?key|apikey|token|secret|password|passwd`;
@@ -3523,6 +3569,68 @@ var require_payload = __commonJS(function(exports2) {
       reason: event.reason,
       artifacts: event.artifacts,
       summary: event.summary
+    });
+  }
+  exports2.BEAD_FIELD_MAX_CHARS = 200;
+  function textOf(value) {
+    if (typeof value === "string")
+      return value;
+    if (typeof value === "number" && Number.isFinite(value))
+      return String(value);
+    if (typeof value === "boolean")
+      return String(value);
+    return "";
+  }
+  function safeField(value) {
+    const oneLine = redactText(textOf(value)).replace(/\s+/g, " ").trim();
+    return oneLine.length > exports2.BEAD_FIELD_MAX_CHARS ? `${oneLine.slice(0, exports2.BEAD_FIELD_MAX_CHARS - 1)}…` : oneLine;
+  }
+  var BEAD_OPTIONAL_FIELDS = ["parent_id", "epic_id", "story_id", "run_id", "trd_slug", "actor", "role"];
+  var ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+  function safeTimestamp(value) {
+    if (value instanceof Date) {
+      const ms = value.getTime();
+      if (!Number.isNaN(ms))
+        return new Date(ms).toISOString();
+    } else if (typeof value === "string" && ISO_TIMESTAMP.test(value)) {
+      const ms = Date.parse(value);
+      if (!Number.isNaN(ms))
+        return new Date(ms).toISOString();
+    }
+    return new Date().toISOString();
+  }
+  function buildBeadEvent(input) {
+    const given = typeof input === "object" && input !== null ? input : {};
+    const event = {
+      event: types_1.BEAD_EVENT_NAMES.includes(given.event) ? given.event : safeField(given.event),
+      bead_id: safeField(given.bead_id),
+      title: safeField(given.title),
+      from_status: safeField(given.from_status),
+      to_status: safeField(given.to_status),
+      timestamp: safeTimestamp(given.timestamp)
+    };
+    for (const key of BEAD_OPTIONAL_FIELDS) {
+      const value = safeField(given[key]);
+      if (value !== "")
+        event[key] = value;
+    }
+    return event;
+  }
+  function serializeBeadEvent(event) {
+    return JSON.stringify({
+      event: event.event,
+      bead_id: event.bead_id,
+      title: event.title,
+      from_status: event.from_status,
+      to_status: event.to_status,
+      parent_id: event.parent_id,
+      epic_id: event.epic_id,
+      story_id: event.story_id,
+      run_id: event.run_id,
+      trd_slug: event.trd_slug,
+      actor: event.actor,
+      role: event.role,
+      timestamp: event.timestamp
     });
   }
 });
@@ -4094,6 +4202,8 @@ var require_shell_runner = __commonJS(function(exports2) {
 var require_dispatch = __commonJS(function(exports2) {
   Object.defineProperty(exports2, "__esModule", { value: true });
   exports2.dispatchHandlers = dispatchHandlers;
+  exports2.dispatchBeadEvent = dispatchBeadEvent;
+  var payload_1 = require_payload();
   async function runOne(name, config, eventJson, runners) {
     if (!Object.hasOwn(config.hooks, name)) {
       const message = `handler "${name}" is selected but not defined in hooks`;
@@ -4131,6 +4241,27 @@ var require_dispatch = __commonJS(function(exports2) {
       outcomes.push(outcome);
     }
     return { blocked: false, outcomes };
+  }
+  async function dispatchBeadEvent(input) {
+    const { config, event, runners } = input;
+    const result = { outcomes: [], warnings: [] };
+    try {
+      const names = config?.events && Object.hasOwn(config.events, event.event) ? config.events[event.event] ?? [] : [];
+      if (!config || names.length === 0)
+        return result;
+      const eventJson = (0, payload_1.serializeBeadEvent)(event);
+      for (const name of names) {
+        const { outcome } = await runOne(name, config, eventJson, runners);
+        result.outcomes.push(outcome);
+        if (outcome.status !== "succeeded") {
+          const detail = outcome.message ? `: ${outcome.message}` : "";
+          result.warnings.push(`${event.event} handler "${name}" ${outcome.status}${detail}`);
+        }
+      }
+    } catch (err) {
+      result.warnings.push(`${event.event} dispatch error: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    return result;
   }
 });
 
@@ -4353,6 +4484,9 @@ var require_trust_store = __commonJS(function(exports2) {
       const start = selection.start.map(showToken).join(", ");
       const end = selection.end.map(showToken).join(", ");
       lines.push(`command ${showToken(command)}: start [${start}], end [${end}]`);
+    }
+    for (const [event, names] of Object.entries(config.events ?? {})) {
+      lines.push(`event ${event}: [${names.map(showToken).join(", ")}]`);
     }
     return lines;
   }

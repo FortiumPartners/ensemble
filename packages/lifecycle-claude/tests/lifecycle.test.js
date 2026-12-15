@@ -256,6 +256,53 @@ describe('failing open', () => {
   });
 });
 
+describe('bead events in the hooks file (bundle compatibility with the core schema)', () => {
+  const HANDLERS = [
+    'version: 1',
+    'hooks:',
+    '  rec:',
+    '    type: shell',
+    '    command: node',
+    '    args: ["./rec.js"]',
+    '    on_error: continue',
+  ];
+  function writeFile(extra) {
+    fs.mkdirSync(path.join(proj, '.ensemble'), { recursive: true });
+    fs.writeFileSync(path.join(proj, 'rec.js'), "require('fs').appendFileSync(require('path').join(process.env.ENSEMBLE_PROJECT_ROOT,'log.jsonl'), require('fs').readFileSync(0,'utf8')+'\\n');\n");
+    fs.writeFileSync(path.join(proj, '.ensemble', 'hooks.yaml'), [...HANDLERS, ...extra, ''].join('\n'));
+  }
+  const messageOf = (r) => (r.stdout ? JSON.parse(r.stdout).systemMessage || '' : '');
+
+  test('a mixed command and events file keeps command hooks running, with no "invalid" notice', () => {
+    writeFile(['commands:', '  ensemble:fix-issue:', '    start: [rec]', '    end: [rec]', 'events:', '  bead.finished: [rec]']);
+    trust();
+    const s = run(submit('/ensemble:fix-issue go'));
+    expect(s.status).toBe(0);
+    expect(messageOf(s)).not.toMatch(/invalid|did not run/);
+    expect(logLines().map((l) => l.event)).toEqual(['command.start']);
+    run(stop());
+    expect(logLines().map((l) => l.event)).toEqual(['command.start', 'command.end']);
+  });
+
+  test('an events-only file is valid: no notice, no handler runs for a command', () => {
+    writeFile(['events:', '  bead.created: [rec]', '  bead.started: [rec]']);
+    trust();
+    const s = run(submit('/ensemble:fix-issue go'));
+    expect(s.status).toBe(0);
+    expect(s.stdout).toBe('');
+    expect(logLines()).toEqual([]);
+    expect(run(stop()).stdout).toBe('');
+  });
+
+  test('an unknown bead event keeps the file invalid: nothing runs, and the user is told', () => {
+    writeFile(['commands:', '  ensemble:fix-issue:', '    start: [rec]', 'events:', '  bead.exploded: [rec]']);
+    const s = run(submit('/ensemble:fix-issue go'));
+    expect(s.status).toBe(0);
+    expect(logLines()).toEqual([]);
+    expect(messageOf(s)).toMatch(/invalid/);
+  });
+});
+
 describe('plugin package', () => {
   test('hooks.json registers the four events against the committed bundle', () => {
     const hooks = JSON.parse(fs.readFileSync(path.join(PKG, 'hooks', 'hooks.json'), 'utf8')).hooks;
