@@ -139,7 +139,6 @@ jobs:
         if: inputs.run_paid_eval
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          EVALS_CLAUDE_BIN: claude
           CURRENT_REPORT: ${{ inputs.current_report }}
           EVAL_MAX_USD: ${{ steps.precheck.outputs.effective_cap }}
           RELEASE_VERSION: ${{ github.ref_name }}
@@ -150,6 +149,10 @@ jobs:
           EVAL_SCENARIOS: act-local-ci,detect-stack,ensemble-analyze-complexity,ensemble-beads-build,ensemble-beads-build-wave,ensemble-create-prd,ensemble-create-trd,ensemble-fix-issue,ensemble-implement-bead,ensemble-implement-trd-tasks,ensemble-new-feature,ensemble-pr-merge,ensemble-refine-prd,ensemble-refine-trd,jira,pr-review-cycle,reqnroll,tool-path-resolution
         run: |
           test -n "$CLAUDE_CODE_OAUTH_TOKEN"
+          # EVALS_CLAUDE_BIN is read as a file path (existsSync), not looked up on PATH, so a bare `claude` is
+          # reported as "not found on PATH". Resolve the installed CLI to an absolute path first.
+          EVALS_CLAUDE_BIN="$(command -v claude)" || { echo 'claude CLI is not on PATH after the pinned install.' >&2; exit 2; }
+          export EVALS_CLAUDE_BIN
           node evals/run.js --runtime claude --model claude-sonnet-5-5 --repeats 3 --scenarios "$EVAL_SCENARIOS" --max-usd "$EVAL_MAX_USD" --allow-env CLAUDE_CODE_OAUTH_TOKEN
           node scripts/release-spend-report.js --results-dir evals/results --output "$CURRENT_REPORT" --release-version "$RELEASE_VERSION" --source-commit "$SOURCE_COMMIT" --packages-tree "$PACKAGES_TREE" --evals-tree "$EVALS_TREE" --eval-config "$EVAL_CONFIG"
       - name: Bootstrap missing previous release baseline

@@ -30,6 +30,22 @@ test('every caller of the reusable workflow grants it the token permissions it a
   }
 });
 
+test('the paid loop hands the harness an absolute claude path, because EVALS_CLAUDE_BIN is a file path and not a PATH lookup', () => {
+  // The first live gate run set EVALS_CLAUDE_BIN=claude: existsSync('claude') is false in the workspace, so the harness
+  // reported "claude CLI not found on PATH" although the pinned install had succeeded, and no eval ran.
+  const { findClaude } = require('../../evals/lib/runners/claude');
+  expect(findClaude({ EVALS_CLAUDE_BIN: 'claude', PATH: '' })).toBeNull();
+  expect(findClaude({ EVALS_CLAUDE_BIN: process.execPath })).toBe(process.execPath);
+  for (const step of steps) {
+    const set = step.env && step.env.EVALS_CLAUDE_BIN;
+    if (set !== undefined) expect(path.isAbsolute(String(set))).toBe(true);
+  }
+  const paid = byName('Run approved paid eval loop');
+  expect(paid.env.EVALS_CLAUDE_BIN).toBeUndefined();
+  expect(paid.run).toMatch(/EVALS_CLAUDE_BIN="\$\(command -v claude\)"/);
+  expect(paid.run.indexOf('command -v claude')).toBeLessThan(paid.run.indexOf('node evals/run.js'));
+});
+
 test('normal releases are capped at $30 and releases that must re-measure the baseline at $40', () => {
   const inputs = workflow.on.workflow_call.inputs;
   expect(inputs.max_usd.default).toBe(30);
