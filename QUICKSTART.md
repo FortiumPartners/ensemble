@@ -11,6 +11,26 @@ Or install single plugins, e.g. `/plugin install ensemble-core@ensemble`. See RE
 
 Local development: `claude --plugin-dir ./ensemble/packages/core`.
 
+## Prepare the project tracker
+
+Before creating a TRD or starting the feature lifecycle below, install `br`
+(Beads) and `bv` (Beads Viewer) on your `PATH`. For a repository that has never
+used Beads, run in its root:
+
+```bash
+br init
+br list --json
+git add .beads
+git commit -m "chore: initialize Beads tracker"
+```
+
+An empty issue list is fine; `NOT_INITIALIZED` means the tracker is not ready.
+For an existing Beads workspace, skip `br init` and check `br list --json`.
+Finish and commit setup **before** `/ensemble-full:ensemble-create-trd` so later
+setup changes do not stale the TRD. If the engine reports `TRD_STALE`, refine
+the TRD before retrying implementation. See [project tracker setup](INSTALL.md#initialize-the-project-tracker-before-creating-a-trd)
+for CLI links and other tracker adapters.
+
 ## Build a feature
 
 ```text

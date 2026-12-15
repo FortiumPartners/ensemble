@@ -41,6 +41,36 @@ Set `ENSEMBLE_ROOT` to the absolute installed `.agents/ensemble` directory for
 shell examples using it. Manifest tool and role paths are relative to that
 directory; skill paths are relative to `.agents`.
 
+## Initialize the project tracker before creating a TRD
+
+The default implementation workflow uses [Beads (`br`)](https://github.com/Dicklesworthstone/beads_rust)
+and [Beads Viewer (`bv`)](https://github.com/Dicklesworthstone/beads_viewer).
+Install both CLIs on your `PATH`; installing Ensemble skills does not install
+them or initialize the project's tracker.
+
+For a project that has never used Beads, run these commands in the **target
+repository root**, before `ensemble-create-trd` or starting a feature lifecycle:
+
+```sh
+cd /absolute/path/to/your-project
+br --version
+bv --version
+br init
+br list --json
+git add .beads
+git commit -m "chore: initialize Beads tracker"
+```
+
+`br list --json` must succeed; an empty issue list is expected for a new tracker.
+For an existing Beads workspace, skip initialization and verify it with that
+command instead. Do not use `br init --force` to reset an existing tracker.
+If you configured another tracker adapter, complete its setup instead.
+
+Finish and commit project setup before creating the TRD, then run implementation.
+Without initialization, Beads reports `NOT_INITIALIZED` and implementation stops.
+If setup or source files change after a TRD was written, refine the TRD before
+retrying implementation when the engine reports `TRD_STALE`.
+
 ## Capabilities and limits
 
 File operations, search, shell execution and user questions map to equivalent
