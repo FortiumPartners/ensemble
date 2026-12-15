@@ -152,14 +152,14 @@ describe('step conclusions: a step that did not succeed refuses, naming job, ste
 
   it('a failed post step refuses; so does a cancelled one', () => {
     refused(verify(setStep(entries, T22, 7, { conclusion: 'failure' })).r, 'job "test (22)"', 'Post Setup Node.js 22', 'failure');
-    refused(verify(setStep(entries, T22, 8, { conclusion: 'cancelled' })).r, 'job "test (22)"', 'Post Run actions/checkout@v6', 'cancelled');
+    refused(verify(setStep(entries, T22, 8, { conclusion: 'cancelled' })).r, 'job "test (22)"', 'Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803', 'cancelled');
   });
 
   it('a post step that is not completed refuses', () => {
     refused(verify(setStep(entries, T22, 7, { status: 'in_progress', conclusion: null })).r, 'job "test (22)"', 'Post Setup Node.js 22');
     // a green conclusion does not make an unfinished post step finished: the status check alone refuses this one
     refused(verify(setStep(entries, T22, 7, { status: 'in_progress', conclusion: 'success' })).r, 'job "test (22)"', 'Post Setup Node.js 22', 'in_progress, not completed');
-    refused(verify(setStep(entries, T22, 8, { status: 'queued', conclusion: 'skipped' })).r, 'job "test (22)"', 'Post Run actions/checkout@v6', 'queued, not completed');
+    refused(verify(setStep(entries, T22, 8, { status: 'queued', conclusion: 'skipped' })).r, 'job "test (22)"', 'Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803', 'queued, not completed');
   });
 
   it('a skipped step on a job where the workflow has no if: (a green job that skipped real work) refuses', () => {
@@ -366,7 +366,7 @@ describe('name sanity: a step list that cannot be the workflow\'s refuses', () =
   });
 
   it('an unnamed uses: step must be named Run <uses>', () => {
-    refused(verify(setStep(entries, 'drift', 1, { name: 'Run actions/checkout@v5' })).r, 'job "drift"', 'step 1', 'Run actions/checkout@v6');
+    refused(verify(setStep(entries, 'drift', 1, { name: 'Run actions/checkout@v5' })).r, 'job "drift"', 'step 1', 'Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803');
     refused(verify(setStep(entries, T22, 1, { name: 'Checkout code' })).r, 'job "test (22)"', 'step 1');
   });
 

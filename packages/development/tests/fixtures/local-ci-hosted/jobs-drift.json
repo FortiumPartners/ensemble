@@ -17,13 +17,13 @@
         },
         {
           "number": 2,
-          "name": "Run actions/checkout@v6",
+          "name": "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
           "status": "completed",
           "conclusion": "success"
         },
         {
           "number": 3,
-          "name": "Run actions/setup-node@v6",
+          "name": "Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
           "status": "completed",
           "conclusion": "success"
         },
@@ -53,13 +53,13 @@
         },
         {
           "number": 13,
-          "name": "Post Run actions/setup-node@v6",
+          "name": "Post Run actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
           "status": "completed",
           "conclusion": "success"
         },
         {
           "number": 14,
-          "name": "Post Run actions/checkout@v6",
+          "name": "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
           "status": "completed",
           "conclusion": "success"
         },

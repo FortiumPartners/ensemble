@@ -149,8 +149,8 @@ describe('workflow hygiene (script injection, least privilege)', () => {
     for (const j of Object.values(WORKFLOW().jobs)) expect(j.permissions === undefined || JSON.stringify(j.permissions) === JSON.stringify({ contents: 'read' })).toBe(true);
   });
 
-  test('every action is pinned to a version', () => {
-    for (const s of job(WORKFLOW()).steps.filter((x) => x.uses)) expect(s.uses).toMatch(/^[\w.-]+\/[\w.-]+@v\d+$/);
+  test('every action is pinned to a full commit SHA (the version is in a comment; issue 79)', () => {
+    for (const s of job(WORKFLOW()).steps.filter((x) => x.uses)) expect(s.uses).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
   });
 });
 
