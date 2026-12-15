@@ -609,7 +609,10 @@ function denyRuntimeAllowlist(adapterId, binaries, allowlist, argv) {
   const sub = argv.length > 1 ? argv[1] : undefined;
   const allowedSubs = (Array.isArray(entry.sub) && entry.sub) || [];
   const argvAfterBin = argv.slice(1);
-  const matched = sub !== undefined && allowedSubs.some((candidateSub) => matchesSubcommandWords(candidateSub, argvAfterBin));
+  const literalSubs = (Array.isArray(entry.literalSub) && entry.literalSub) || [];
+  const matched = sub !== undefined && allowedSubs.some((candidateSub) => (
+    literalSubs.includes(candidateSub) ? argvAfterBin[0] === candidateSub : matchesSubcommandWords(candidateSub, argvAfterBin)
+  ));
   if (!matched) {
     return (
       `${adapterId}: resolved call '${bin} ${sub}' is not permitted by the allowlist for '${bin}' ` +
@@ -1085,7 +1088,19 @@ function expandAdapterDir(adapter, adapterDir) {
     }
     return value;
   };
-  return { adapter: expand(adapter) };
+  const expanded = expand(adapter);
+  // An allowlist entry is split on spaces into words, but an expanded directory can hold spaces
+  // (`C:/Users/Some One/...`). The entries that used the token name one script path, so they are
+  // matched as ONE argument, exactly (`literalSub`), not word by word.
+  if (Array.isArray(adapter.allowlist) && Array.isArray(expanded.allowlist)) {
+    expanded.allowlist = expanded.allowlist.map((entry, index) => {
+      const original = adapter.allowlist[index];
+      if (!entry || !original || !Array.isArray(original.sub)) return entry;
+      const literal = original.sub.map((sub, i) => (typeof sub === 'string' && sub.includes(ADAPTER_DIR_TOKEN) ? entry.sub[i] : undefined)).filter((sub) => sub !== undefined);
+      return literal.length > 0 ? { ...entry, literalSub: literal } : entry;
+    });
+  }
+  return { adapter: expanded };
 }
 
 /**

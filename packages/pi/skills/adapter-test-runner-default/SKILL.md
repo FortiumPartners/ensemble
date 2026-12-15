@@ -17,13 +17,17 @@ capabilities through `packages/development/lib/toolchain/runner.js#runCapability
 
 Backing tool: none of its own -- it dispatches, via the `framework` input
 (`runner.js#selectTemplate`'s `variants` mechanism), to one of the five already-shipped
-per-language test runner scripts:
+per-language test runner scripts. Every variant runs this adapter's own `run-framework.js`
+(`${ADAPTER_DIR}`), which finds the script from its own location -- `packages/<framework>/skills/<framework>/`
+in the repository, `skills/<framework>/` in an installed plugin -- because a script path in the manifest
+is resolved against the project (issue 544). A script it cannot find exits 2 and names the path it
+looked for. The scripts:
 
-- `packages/jest/skills/jest/run-test.js` (`node`)
-- `packages/pytest/skills/pytest/run-test.py` (`python3`)
-- `packages/exunit/skills/exunit/run-test.exs` (`elixir`, per its own `#!/usr/bin/env elixir` shebang)
-- `packages/xunit/skills/xunit/run-test.sh` (`bash`, per its own `#!/usr/bin/env bash` shebang)
-- `packages/rspec/skills/rspec/run-test.rb` (`ruby`)
+- `jest/run-test.js` (`node`)
+- `pytest/run-test.py` (`python3`)
+- `exunit/run-test.exs` (`elixir`, per its own `#!/usr/bin/env elixir` shebang)
+- `xunit/run-test.sh` (`bash`, per its own `#!/usr/bin/env bash` shebang)
+- `rspec/run-test.rb` (`ruby`)
 
 ## Vocabulary
 
@@ -66,8 +70,8 @@ runCapability(adapter, 'test-runner.run', { file: 'x', framework: 'not-a-real-fr
 // -> {"ok":false,"error":{"code":"NOT_ALLOWED","message":"framework: 'not-a-real-framework' is not an allowed variant (expected one of: jest, pytest, exunit, xunit, rspec)"}}
 ```
 
-A `framework: 'pytest'` call selects the `python3` variant (`python3
-packages/pytest/skills/pytest/run-test.py --file=<file>`), confirmed the same way.
+A `framework: 'pytest'` call selects the `pytest` variant (`node run-framework.js pytest --file=<file>`,
+which runs `python3` on the pytest script), confirmed the same way.
 
 ## Known limits
 
@@ -97,7 +101,7 @@ packages/pytest/skills/pytest/run-test.py --file=<file>`), confirmed the same wa
   whether the suite passed. An exit code OUTSIDE `[0, 1]` (a real crash: wrong interpreter, a
   missing dependency, an uncaught exception before JSON is ever printed), a signal, a timeout,
   or stdout that does not even parse as JSON still resolves `TOOL_FAILED` exactly as before.
-- **`packages/xunit/skills/xunit/run-test.sh` shells out to `dotnet`/`node` internally.** Those
+- **`xunit/run-test.sh` shells out to `dotnet`/`node` internally.** Those
   subprocess calls are inside the script, not part of this adapter's own argv, so they are
   outside this manifest's `binaries`/`allowlist` scope (the same convention
   `adapter-tracker-beads`'s `tracker.stage-export` uses for `cat`'s target file).
