@@ -123,7 +123,7 @@ describe('the real bootstrap step, run offline', () => {
    * Executes the workflow's own `run:` script. `git` is a fake that answers archive/rev-parse; `evals/run.js` is a fake that
    * records the --max-usd it was handed and writes a minimal result file for the historical loop.
    */
-  function runStep({ file = resultFile(), cap = '40', mutate } = {}) {
+  function runStep({ file = resultFile(), cap = '40', mutate, runExit = 0 } = {}) {
     const fx = loopOne(file);
     const bin = path.join(fx.dir, 'fakebin'); fs.mkdirSync(bin);
     fs.writeFileSync(path.join(bin, 'git'), '#!/bin/sh\ncase "$1" in archive) exec tar -cf - --files-from /dev/null ;; rev-parse) echo 0123456789abcdef0123456789abcdef01234567 ;; *) exit 1 ;; esac\n', { mode: 0o755 });
@@ -134,6 +134,7 @@ const fs = require('fs'); const path = require('path');
 fs.writeFileSync(${JSON.stringify(argvLog)}, JSON.stringify(process.argv.slice(2)));
 fs.mkdirSync(process.env.EVALS_RESULTS_DIR, { recursive: true });
 fs.writeFileSync(path.join(process.env.EVALS_RESULTS_DIR, 'prev.json'), JSON.stringify({ records: [{ arm: 'with-skill', evalId: 'eval-1', model: 'sonnet', costUsd: 5, outcome: 'pass' }] }));
+process.exitCode = Number(process.env.FAKE_RUN_EXIT || 0);
 `);
     fs.symlinkSync(path.join(ROOT, 'scripts'), path.join(fx.dir, 'scripts'));
     fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(fx.dir, 'node_modules'));
@@ -144,12 +145,24 @@ fs.writeFileSync(path.join(process.env.EVALS_RESULTS_DIR, 'prev.json'), JSON.str
       PATH: `${bin}${path.delimiter}${process.env.PATH}`,
       HOME: fx.dir, GITHUB_WORKSPACE: fx.dir, RUNNER_TEMP: path.join(fx.dir, 'runner-temp'),
       PREVIOUS_TAG: 'v1.0.0', EVAL_MAX_USD: cap, CURRENT_REPORT: 'report.json', EVAL_CONFIG: 'cfg', PACKAGES_TREE: 'p', EVALS_TREE: 'e',
-      EVAL_SCENARIOS: 'eval-1', CLAUDE_CODE_OAUTH_TOKEN: 'not-a-real-token',
+      EVAL_SCENARIOS: 'eval-1', CLAUDE_CODE_OAUTH_TOKEN: 'not-a-real-token', FAKE_RUN_EXIT: String(runExit),
     };
     const result = spawnSync('bash', ['-e', '-c', step.run], { cwd: fx.dir, env, encoding: 'utf8' });
     const argv = fs.existsSync(argvLog) ? JSON.parse(fs.readFileSync(argvLog, 'utf8')) : null;
     return { ...result, argv, maxUsd: argv ? argv[argv.indexOf('--max-usd') + 1] : null };
   }
+
+  test('failing evals (harness exit 1) still produce the baseline report; any other non-zero exit stops the step', () => {
+    // The first live gate run aborted at exit 1 and threw away a whole paid loop. A failing eval still spent money, and
+    // the report builder separately refuses incomplete runs, so only exit 1 is tolerated.
+    const failing = runStep({ runExit: 1 });
+    expect(failing.status).toBe(0);
+    expect(failing.stderr).toContain('exit 1');
+    for (const code of [2, 3, 4]) {
+      const out = runStep({ runExit: code });
+      expect(out.status).toBe(code);
+    }
+  });
 
   test('baseline-arm spend reduces what the historical loop may spend (the old path would have allowed 22.00)', () => {
     const out = runStep();

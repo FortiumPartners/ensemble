@@ -46,6 +46,31 @@ test('the paid loop hands the harness an absolute claude path, because EVALS_CLA
   expect(paid.run.indexOf('command -v claude')).toBeLessThan(paid.run.indexOf('node evals/run.js'));
 });
 
+test('br is installed from a pinned release whose SHA-256 is pinned in source, in a step with no secrets, before the paid loop', () => {
+  // Evals whose fixture runs `br init` were INCOMPLETE on the first live run ("br was not found on the safe PATH").
+  const installIndex = steps.findIndex(s => s.name === 'Install pinned beads CLI (br)');
+  expect(installIndex).toBeGreaterThan(-1);
+  const install = steps[installIndex];
+  expect(install.if).toBe('inputs.run_paid_eval');
+  expect(install.env.BR_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
+  expect(install.env.BR_SHA256).toMatch(/^[0-9a-f]{64}$/);
+  expect(Object.keys(install.env).filter(k => /TOKEN|SECRET|KEY/i.test(k))).toEqual([]);
+  expect(install.run).toContain('sha256sum -c -');
+  expect(install.run.indexOf('sha256sum -c -')).toBeLessThan(install.run.indexOf('tar -xzf'));
+  expect(install.run).toContain('>> "$GITHUB_PATH"');
+  expect(installIndex).toBeLessThan(steps.findIndex(s => s.name === 'Run approved paid eval loop'));
+});
+
+test('a failing eval (harness exit 1) does not throw away a paid loop, and no other non-zero exit is tolerated', () => {
+  const tolerate = /\|\| \{ rc=\$\?; test "\$rc" -eq 1 \|\| exit "\$rc";/;
+  for (const name of ['Run approved paid eval loop', 'Bootstrap missing previous release baseline']) {
+    const run = byName(name).run;
+    const line = run.split('\n').find(l => l.includes('node evals/run.js'));
+    expect(line).toMatch(tolerate);
+    expect(run.indexOf('node evals/run.js')).toBeLessThan(run.indexOf('release-spend-report.js'));
+  }
+});
+
 test('normal releases are capped at $30 and releases that must re-measure the baseline at $40', () => {
   const inputs = workflow.on.workflow_call.inputs;
   expect(inputs.max_usd.default).toBe(30);

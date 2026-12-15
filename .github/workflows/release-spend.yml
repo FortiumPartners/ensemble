@@ -110,6 +110,22 @@ jobs:
       - name: Install pinned Claude Code CLI
         if: inputs.run_paid_eval
         run: npm install --global @anthropic-ai/claude-code@2.1.332
+      - name: Install pinned beads CLI (br)
+        if: inputs.run_paid_eval
+        # Evals whose fixture runs `br init` fail in setup on a bare runner ("br was not found on the safe PATH"), costing
+        # nothing and leaving that eval incomplete. Pin the release and its SHA-256 here, in source, so a changed or
+        # replaced asset fails the step before the OAuth token is ever exposed. No secrets are in this step's environment.
+        env:
+          BR_VERSION: 0.6.0
+          BR_SHA256: f6f9a1663bae31e94d2dcfec62163f15b17f822711c486e860183a654784829b
+        run: |
+          dir="$RUNNER_TEMP/br-$BR_VERSION"
+          mkdir -p "$dir/bin"
+          curl -fsSL --retry 3 -o "$dir/br.tar.gz" "https://github.com/Dicklesworthstone/beads_rust/releases/download/v${BR_VERSION}/br-${BR_VERSION}-linux_amd64.tar.gz"
+          echo "${BR_SHA256}  $dir/br.tar.gz" | sha256sum -c -
+          tar -xzf "$dir/br.tar.gz" -C "$dir/bin" br
+          "$dir/bin/br" --version | grep -F "$BR_VERSION"
+          echo "$dir/bin" >> "$GITHUB_PATH"
       - name: Precheck fixed release eval set
         id: precheck
         if: inputs.run_paid_eval
@@ -153,7 +169,10 @@ jobs:
           # reported as "not found on PATH". Resolve the installed CLI to an absolute path first.
           EVALS_CLAUDE_BIN="$(command -v claude)" || { echo 'claude CLI is not on PATH after the pinned install.' >&2; exit 2; }
           export EVALS_CLAUDE_BIN
-          node evals/run.js --runtime claude --model claude-sonnet-5-5 --repeats 3 --scenarios "$EVAL_SCENARIOS" --max-usd "$EVAL_MAX_USD" --allow-env CLAUDE_CODE_OAUTH_TOKEN
+          # Exit 1 means some eval failed its checks, which is ordinary data for a spend measurement (a failing eval still
+          # spent money). Aborting here threw away a whole paid loop. Every other non-zero code (2 rejected definition or store
+          # error, 3 no CLI, 4 undetermined run) still fails the step, and the report builder below refuses incomplete runs.
+          node evals/run.js --runtime claude --model claude-sonnet-5-5 --repeats 3 --scenarios "$EVAL_SCENARIOS" --max-usd "$EVAL_MAX_USD" --allow-env CLAUDE_CODE_OAUTH_TOKEN || { rc=$?; test "$rc" -eq 1 || exit "$rc"; echo 'Some evals failed their checks (exit 1); building the spend report anyway.' >&2; }
           node scripts/release-spend-report.js --results-dir evals/results --output "$CURRENT_REPORT" --release-version "$RELEASE_VERSION" --source-commit "$SOURCE_COMMIT" --packages-tree "$PACKAGES_TREE" --evals-tree "$EVALS_TREE" --eval-config "$EVAL_CONFIG"
       - name: Bootstrap missing previous release baseline
         if: ${{ inputs.run_paid_eval && steps.baseline.outputs.previous_tag != '' && steps.baseline_compat.outputs.needs_bootstrap == 'true' }}
@@ -175,7 +194,7 @@ jobs:
           # What loop 1 actually spent is the harness's suite total (both arms, judges included), not the report's with-skill-only
           # figure. The script refuses unusable evidence or an exhausted cap, so loop 2 is never started on a guess.
           remaining=$(node scripts/release-spend-remaining.js --results-dir evals/results --cap "$EVAL_MAX_USD" --report "$CURRENT_REPORT" --model claude-sonnet-5-5 --runtime claude) || { echo 'Combined release spend cap exhausted or the first loop spend is unreadable; refusing the historical bootstrap.' >&2; exit 2; }
-          EVALS_REPO_ROOT="$scratch" EVALS_RESULTS_DIR="$GITHUB_WORKSPACE/release-spend-baseline-results" EVALS_CACHE_DIR="$GITHUB_WORKSPACE/evals/cache" node evals/run.js --runtime claude --model claude-sonnet-5-5 --repeats 3 --scenarios "$EVAL_SCENARIOS" --max-usd "$remaining" --allow-env CLAUDE_CODE_OAUTH_TOKEN
+          EVALS_REPO_ROOT="$scratch" EVALS_RESULTS_DIR="$GITHUB_WORKSPACE/release-spend-baseline-results" EVALS_CACHE_DIR="$GITHUB_WORKSPACE/evals/cache" node evals/run.js --runtime claude --model claude-sonnet-5-5 --repeats 3 --scenarios "$EVAL_SCENARIOS" --max-usd "$remaining" --allow-env CLAUDE_CODE_OAUTH_TOKEN || { rc=$?; test "$rc" -eq 1 || exit "$rc"; echo 'Some baseline evals failed their checks (exit 1); building the baseline report anyway.' >&2; }
           previous_packages_tree=$(git rev-parse "$PREVIOUS_TAG^{commit}:packages")
           node scripts/release-spend-report.js --results-dir release-spend-baseline-results --output release-spend-baseline/release-spend.json --release-version "$PREVIOUS_TAG" --source-commit "$PREVIOUS_TAG" --packages-tree "$previous_packages_tree" --evals-tree "$EVALS_TREE" --eval-config "$EVAL_CONFIG"
       - name: Bootstrap first release baseline

@@ -8,6 +8,8 @@ The reusable `.github/workflows/release-spend.yml` is required by both `release.
 
 The fixed set is `act-local-ci`, `detect-stack`, `ensemble-analyze-complexity`, `ensemble-beads-build`, `ensemble-beads-build-wave`, `ensemble-create-prd`, `ensemble-create-trd`, `ensemble-fix-issue`, `ensemble-implement-bead`, `ensemble-implement-trd-tasks`, `ensemble-new-feature`, `ensemble-pr-merge`, `ensemble-refine-prd`, `ensemble-refine-trd`, `jira`, `pr-review-cycle`, `reqnroll`, and `tool-path-resolution`.
 
+The paid job installs two pinned CLIs before any model call: `@anthropic-ai/claude-code`, and the beads CLI `br` (a pinned release whose SHA-256 is written in the workflow, in a step that holds no secret). Evals whose fixture runs `br init` otherwise fail in setup, cost nothing, and leave the report incomplete. A failing eval (harness exit 1) does not discard the paid loop, because a failing eval still spent money: the report is still built, and it refuses any incomplete run. Every other non-zero harness exit fails the step.
+
 The release workflow publishes the current aggregate as a `release-spend.json` GitHub Release asset. Later release-PR/tag runs resolve the highest reachable prior `v*` tag and reuse that exact asset; a prior tag without the asset fails closed rather than becoming a spend decrease. If no prior published tag exists, the workflow records the measurement without comparison. The tag path never performs a second paid evaluation.
 
 The gate compares cost and each model's token usage. The default noise floor is `$1.00` or 5% for cost, and 200,000 tokens or 5% for each token kind. These defaults remain configurable in the comparator and are intentionally conservative until a larger measurement history exists.
