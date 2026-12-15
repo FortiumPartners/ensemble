@@ -1,6 +1,6 @@
 {
   "name": "ensemble",
-  "version": "10.1.14",
+  "version": "10.1.15",
   "description": "Official Sunstone Ensemble plugin marketplace - AI-augmented development workflows",
   "owner": {
     "name": "Sunstone Partners",
@@ -76,7 +76,7 @@
     },
     {
       "name": "ensemble-development",
-      "version": "7.7.4",
+      "version": "7.7.5",
       "source": "./packages/development",
       "description": "Development workflow orchestration and best practices",
       "category": "workflow",
@@ -370,7 +370,7 @@
     },
     {
       "name": "ensemble-full",
-      "version": "10.1.14",
+      "version": "10.1.15",
       "source": "./packages/full",
       "description": "Complete Ensemble suite - all plugins in one package",
       "category": "core",

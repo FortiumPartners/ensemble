@@ -15,20 +15,27 @@
  *      zero, never an estimate (AC-019-2);
  *   3. the library reproduces the COMMITTED baseline
  *      `docs/guides/review-baseline-2026-10-27.json` exactly from the same
- *      inputs: the real merged PRs of this repository, fetched with the
- *      runbook's own `gh` query. That check is the one that proves the
+ *      inputs: a recorded cohort of real merged PRs of this repository,
+ *      captured with the runbook's own `gh` query. That check proves the
  *      library and the runbook measure the same thing.
  *
- * The live reproduction check needs `gh` logged in, because its input is real
- * GitHub data that this repository deliberately does not vendor. When `gh` is
- * unavailable the check reports loudly that it did not run -- it never passes
- * quietly -- and the surrounding assertions on the committed baseline and the
- * runbook still run.
+ * Refresh the fixture explicitly with `npm run refresh:review-baseline
+ * --workspace=packages/development` (requires authenticated gh). Refresh refuses
+ * to replace the fixture if live data no longer reproduces the baseline.
  */
 
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+
+// The default test gate must work without GitHub, credentials, or subprocesses.
+jest.mock('child_process', () => ({
+  execFileSync: jest.fn(() => { throw new Error('unit tests must not run external commands'); }),
+}));
+
+afterAll(() => {
+  expect(execFileSync).not.toHaveBeenCalled();
+});
 
 const { computeMetrics, checkAgainstBaseline, median, percentile, DEFAULT_BOTS } = require('../lib/pr-review-metrics');
 
@@ -236,39 +243,7 @@ describe('TRD-030 AC-019-2: the noise rate, and what is never invented', () => {
 describe('TRD-030 AC-019-1: the library reproduces the committed baseline exactly', () => {
   const baseline = JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8'));
 
-  /**
-   * The runbook's own cohort query, bounded to the cohort the baseline captured.
-   * Merged PRs keep accumulating, so an unbounded query stops matching the
-   * committed numbers the day after the baseline is written; only PRs created
-   * on or before the baseline's latest creation date belong to it.
-   * Returns null when gh cannot answer.
-   */
-  function fetchCohort() {
-    try {
-      execFileSync('gh', ['auth', 'status'], { stdio: 'ignore' });
-    } catch (err) {
-      return null;
-    }
-    const cutoff = Date.parse(baseline.cohort.latest_created_at);
-    const numbers = JSON.parse(
-      execFileSync('gh', ['pr', 'list', '--repo', baseline.repository, '--state', 'merged', '--limit', '1000', '--json', 'number,createdAt'], {
-        encoding: 'utf8',
-        maxBuffer: 64 * 1024 * 1024,
-      })
-    )
-      .filter((entry) => Date.parse(entry.createdAt) <= cutoff)
-      .map((entry) => entry.number);
-
-    return numbers.map((number) =>
-      JSON.parse(
-        execFileSync(
-          'gh',
-          ['pr', 'view', String(number), '--repo', baseline.repository, '--json', 'number,title,author,createdAt,mergedAt,reviews,comments,commits'],
-          { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
-        )
-      )
-    );
-  }
+  const fixture = require('./fixtures/pr-review-baseline-2026-10-27.json');
 
   test('the committed baseline is a reportable cohort and records how it was captured', () => {
     expect(baseline.cohort.pr_count).toBeGreaterThanOrEqual(20);
@@ -285,27 +260,20 @@ describe('TRD-030 AC-019-1: the library reproduces the committed baseline exactl
     expect(baseline.metrics.incidents.value).toBeNull();
   });
 
-  test('computeMetrics reproduces every committed baseline number from the same real PRs (needs gh)', () => {
-    const prs = fetchCohort();
-    if (prs === null) {
-      // Loud, not silent: the one check that ties this library to the runbook
-      // did not run here, and this says so.
-      // eslint-disable-next-line no-console
-      console.warn(
-        'SKIPPED the baseline-reproduction check: `gh auth status` failed, so the real merged-PR data behind '
-          + `${path.relative(REPO_ROOT, BASELINE_PATH)} could not be fetched. Run this suite with gh logged in to verify it.`
-      );
-      expect(fs.existsSync(BASELINE_PATH)).toBe(true);
-      return;
-    }
-
+  test('computeMetrics reproduces every committed baseline number from recorded real PRs without external commands', () => {
+    expect(fixture.repository).toBe(baseline.repository);
+    expect(fixture.cutoff).toBe(baseline.cohort.latest_created_at);
+    const { prs } = fixture;
+    expect(prs).toHaveLength(baseline.cohort.pr_count);
+    expect(new Set(prs.map((entry) => entry.number)).size).toBe(prs.length);
+    expect(prs.every((entry) => Date.parse(entry.createdAt) <= Date.parse(fixture.cutoff))).toBe(true);
     const computed = computeMetrics({ prs, revertCommitsOnDefaultBranch: baseline.metrics.reverts.revert_commits_on_default_branch });
     expect(computed.ok).toBe(true);
 
     const check = checkAgainstBaseline({ baseline, metrics: computed.metrics, cohort: computed.cohort });
     expect(check.mismatches).toEqual([]);
     expect(check.reproduces).toBe(true);
-  }, 600000);
+  });
 
   test('checkAgainstBaseline names every number that differs, and refuses what it cannot read', () => {
     const computed = computeMetrics({ prs: [pr()] });
