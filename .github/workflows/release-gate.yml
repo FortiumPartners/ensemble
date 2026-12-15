@@ -31,6 +31,12 @@ jobs:
     if: >-
       github.head_ref == 'dev' &&
       github.event.pull_request.head.repo.full_name == github.repository
+    # A called workflow can hold no more token permission than its caller grants, and the repository default
+    # is read-only (no `actions` scope). release-spend.yml asks for `actions: read` (to read the previous
+    # release's report), so without this the whole run fails at startup with no job.
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/release-spend.yml
     with:
       run_paid_eval: true

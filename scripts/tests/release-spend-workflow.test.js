@@ -12,6 +12,24 @@ const workflow = yaml.load(fs.readFileSync(file, 'utf8'));
 const steps = workflow.jobs.compare.steps;
 const byName = name => steps.find(s => s.name === name);
 
+test('every caller of the reusable workflow grants it the token permissions it asks for', () => {
+  // GitHub refuses to start a run (startup_failure, no job) when a called workflow requests more than its caller grants.
+  const wanted = workflow.permissions;
+  expect(wanted.actions).toBe('read');
+  for (const name of ['release-gate.yml', 'release.yml']) {
+    const caller = yaml.load(fs.readFileSync(path.join(path.dirname(file), name), 'utf8'));
+    const jobs = Object.values(caller.jobs).filter(j => j.uses === './.github/workflows/release-spend.yml');
+    expect(jobs.length).toBeGreaterThan(0);
+    for (const job of jobs) {
+      const granted = job.permissions || caller.permissions || {};
+      for (const [scope, level] of Object.entries(wanted)) {
+        expect(['read', 'write']).toContain(granted[scope]);
+        if (level === 'write') expect(granted[scope]).toBe('write');
+      }
+    }
+  }
+});
+
 test('normal releases are capped at $30 and releases that must re-measure the baseline at $40', () => {
   const inputs = workflow.on.workflow_call.inputs;
   expect(inputs.max_usd.default).toBe(30);
