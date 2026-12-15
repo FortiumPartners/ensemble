@@ -574,6 +574,7 @@ async function run(ctx = {}, positionals = [], parsed = {}) {
         timeouts: projectTimeouts
       })
     : await runCapability(loaded.manifest, capability, args, {
+        runId,
         source,
         timeouts: projectTimeouts,
         projectRoot,

@@ -1472,7 +1472,7 @@ function successEnvelope(capability, adapterId, source, data) {
  * @returns {Promise<{ok:true, capability:string, adapter:string, source:unknown, data:(string|unknown)}|
  *   {ok:false, error:{code:string, message:string}}>}
  */
-async function runCapability(adapter, capability, args = {}, opts = {}) {
+async function runCapabilityRaw(adapter, capability, args = {}, opts = {}) {
   const expanded = expandAdapterDir(adapter, opts.adapterDir);
   if (expanded.envelope) return expanded.envelope;
   adapter = expanded.adapter;
@@ -1746,7 +1746,7 @@ async function runCapability(adapter, capability, args = {}, opts = {}) {
  *   {ok:false, error:{code:string, message:string}}} the same envelope shape `runCapability`
  *   resolves to, returned synchronously instead of via `Promise`
  */
-function runCapabilitySync(adapter, capability, args = {}, opts = {}) {
+function runCapabilitySyncRaw(adapter, capability, args = {}, opts = {}) {
   const expanded = expandAdapterDir(adapter, opts.adapterDir);
   if (expanded.envelope) return expanded.envelope;
   adapter = expanded.adapter;
@@ -1825,6 +1825,32 @@ function runCapabilitySync(adapter, capability, args = {}, opts = {}) {
   if (mapped.envelope) return mapped.envelope;
 
   return successEnvelope(capability, adapterId, opts.source, mapped.data);
+}
+
+// Reads performed by the observer use the raw runners, so they cannot recursively observe themselves.
+function optionalObserver(opts) {
+  try {
+    const root = opts.projectRoot || (opts.execFileOptions || {}).cwd || process.cwd();
+    if (!fs.existsSync(path.join(root, '.ensemble/hooks.yaml'))) return null;
+    return require('./bead-observer');
+  } catch {
+    try { process.stderr.write('Ensemble bead hooks: observation runtime unavailable; tracker operation continues\n'); } catch { /* Warning only. */ }
+    return null;
+  }
+}
+
+function runCapability(adapter, capability, args = {}, opts = {}) {
+  const observer = optionalObserver(opts);
+  if (!observer) return runCapabilityRaw(adapter, capability, args, opts);
+  return observer.runObserved(adapter, capability, args, opts,
+    (cap, values) => runCapabilityRaw(adapter, cap, values, opts));
+}
+
+function runCapabilitySync(adapter, capability, args = {}, opts = {}) {
+  const observer = optionalObserver(opts);
+  if (!observer) return runCapabilitySyncRaw(adapter, capability, args, opts);
+  return observer.runObservedSync(adapter, capability, args, opts,
+    (cap, values) => runCapabilitySyncRaw(adapter, cap, values, opts));
 }
 
 module.exports = {

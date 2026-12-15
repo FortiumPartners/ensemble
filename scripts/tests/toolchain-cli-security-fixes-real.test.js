@@ -468,14 +468,22 @@ describe('mutation-restore proof: reviewer Findings 2 and 6 actually discriminat
     try {
       const needle =
         '    : await runCapability(loaded.manifest, capability, args, {\n' +
+        '        runId,\n' +
         '        source,\n' +
         '        timeouts: projectTimeouts,\n' +
         '        projectRoot,\n' +
         '        adapterDir: loaded.dir,\n' +
         '        execFileOptions: { cwd: projectRoot }\n' +
         '      });';
+      // Remove only the child cwd; retain run context and every other execution option.
       const replacement =
-        '    : await runCapability(loaded.manifest, capability, args, { source });';
+        '    : await runCapability(loaded.manifest, capability, args, {\n' +
+        '        runId,\n' +
+        '        source,\n' +
+        '        timeouts: projectTimeouts,\n' +
+        '        projectRoot,\n' +
+        '        adapterDir: loaded.dir\n' +
+        '      });';
       const mutatedCli = mutateAndRequire(mutantRoot.cliPath, needle, replacement);
 
       const projectRoot = mkProjectRoot();

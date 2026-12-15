@@ -1188,6 +1188,7 @@ describe('detection-selected adapter works end to end through preflight/run/conf
       try {
         const needle =
           "    : await runCapability(loaded.manifest, capability, args, {\n" +
+          "        runId,\n" +
           "        source,\n" +
           "        timeouts: projectTimeouts,\n" +
           "        projectRoot,\n" +
@@ -1196,6 +1197,7 @@ describe('detection-selected adapter works end to end through preflight/run/conf
           "      });";
         const replacement =
           "    : await runCapability(loaded.manifest, capability, args, {\n" +
+          "        runId,\n" +
           "        timeouts: projectTimeouts,\n" +
           "        projectRoot,\n" +
           "        adapterDir: loaded.dir,\n" +

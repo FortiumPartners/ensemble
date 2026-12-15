@@ -242,6 +242,7 @@
       "packages/assessment/lib/index.js",
       "packages/blazor/lib/index.js",
       "packages/core/lib/index.js",
+      "packages/development/lib/bead-hooks-runtime/agent-core/src/lifecycle-hooks/index.js",
       "packages/development/lib/index.js",
       "packages/dotnet/lib/index.js",
       "packages/e2e-testing/lib/index.js",
@@ -302,6 +303,48 @@
     ],
     "bdd-mode.js": [
       "packages/development/lib/bdd-mode.js"
+    ],
+    "bead-hooks-bridge.js": [
+      "packages/development/lib/bead-hooks-bridge.js"
+    ],
+    "bead-hooks-dispatch-cli.js": [
+      "packages/development/lib/bead-hooks-dispatch-cli.js"
+    ],
+    "capabilities.js": [
+      "packages/development/lib/bead-hooks-runtime/agent-core/src/lifecycle-hooks/capabilities.js"
+    ],
+    "config.js": [
+      "packages/development/lib/bead-hooks-runtime/agent-core/src/lifecycle-hooks/config.js",
+      "packages/development/lib/toolchain/config.js"
+    ],
+    "dispatch.js": [
+      "packages/development/lib/bead-hooks-runtime/agent-core/src/lifecycle-hooks/dispatch.js"
+    ],
+    "payload.js": [
+      "packages/development/lib/bead-hooks-runtime/agent-core/src/lifecycle-hooks/payload.js"
+    ],
+    "prompt-runner.js": [
+      "packages/development/lib/bead-hooks-runtime/agent-core/src/lifecycle-hooks/prompt-runner.js"
+    ],
+    "run-tracker.js": [
+      "packages/development/lib/bead-hooks-runtime/agent-core/src/lifecycle-hooks/run-tracker.js"
+    ],
+    "shell-runner.js": [
+      "packages/development/lib/bead-hooks-runtime/agent-core/src/lifecycle-hooks/shell-runner.js"
+    ],
+    "trust-store.js": [
+      "packages/development/lib/bead-hooks-runtime/agent-core/src/lifecycle-hooks/trust-store.js"
+    ],
+    "types.js": [
+      "packages/development/lib/bead-hooks-runtime/agent-core/src/lifecycle-hooks/types.js",
+      "packages/development/lib/run-index/fix-issue/types.js",
+      "packages/development/lib/run-index/new-feature/types.js"
+    ],
+    "type-guards.js": [
+      "packages/development/lib/bead-hooks-runtime/agent-core/src/type-guards.js"
+    ],
+    "prompt-evaluator.js": [
+      "packages/development/lib/bead-hooks-runtime/pi-extension/src/lifecycle/prompt-evaluator.js"
     ],
     "bead-refs.js": [
       "packages/development/lib/bead-refs.js"
@@ -717,10 +760,6 @@
     "issue-run-index.js": [
       "packages/development/lib/run-index/fix-issue/issue-run-index.js"
     ],
-    "types.js": [
-      "packages/development/lib/run-index/fix-issue/types.js",
-      "packages/development/lib/run-index/new-feature/types.js"
-    ],
     "run-index.js": [
       "packages/development/lib/run-index/new-feature/run-index.js"
     ],
@@ -748,11 +787,11 @@
     "adapters.js": [
       "packages/development/lib/toolchain/adapters.js"
     ],
+    "bead-observer.js": [
+      "packages/development/lib/toolchain/bead-observer.js"
+    ],
     "work-graph-links-fallback.js": [
       "packages/development/lib/toolchain/builtin/work-graph-links-fallback.js"
-    ],
-    "config.js": [
-      "packages/development/lib/toolchain/config.js"
     ],
     "confirm.js": [
       "packages/development/lib/toolchain/confirm.js"

@@ -42,7 +42,7 @@ const header = relSource =>
  * @returns {Map<string, string>} output path relative to the output dir -> file text
  * @throws {Error} on any TypeScript diagnostic
  */
-function build({ srcDir = SRC_DIR } = {}) {
+function build({ srcDir = SRC_DIR, entrySources = ENTRY_SOURCES, headerForSource = header, compilerOptions = {} } = {}) {
   const options = {
     target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.CommonJS,
@@ -60,8 +60,9 @@ function build({ srcDir = SRC_DIR } = {}) {
     // Resolve @types/node from the repo's node_modules, not from the source dir's ancestors.
     typeRoots: [path.join(REPO_ROOT, 'node_modules', '@types')],
     types: ['node'],
+    ...compilerOptions,
   };
-  const program = ts.createProgram(ENTRY_SOURCES.map(rel => path.join(srcDir, rel)), options);
+  const program = ts.createProgram(entrySources.map(rel => path.join(srcDir, rel)), options);
 
   const diagnostics = ts.getPreEmitDiagnostics(program);
   if (diagnostics.length > 0) {
@@ -73,7 +74,7 @@ function build({ srcDir = SRC_DIR } = {}) {
   const emitResult = program.emit(undefined, (fileName, text) => {
     // rootDir has no outDir here, so the emit path sits beside its source.
     const sourceRel = path.relative(srcDir, fileName).split(path.sep).join('/');
-    files.set(sourceRel, header(sourceRel.replace(/\.js$/, '.ts')) + text);
+    files.set(sourceRel, headerForSource(sourceRel.replace(/\.js$/, '.ts')) + text);
   });
   if (emitResult.emitSkipped) throw new Error('TypeScript skipped emitting the run-index stores');
   return files;

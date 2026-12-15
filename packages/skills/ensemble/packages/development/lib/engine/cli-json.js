@@ -81,10 +81,17 @@ function isNonInteractive(call) {
  */
 function runToolchain(call, argv) {
   const { cliPath } = require('./groups/tool');
-  return runJsonCli(cliPath, [...argv, ...inheritedFlags(call)], {
+  const result = runJsonCli(cliPath, [...argv, ...inheritedFlags(call)], {
     cwd: call.projectRoot,
     env: call.env,
   });
+  // A successful tool call still needs to surface observational failures; do not mix them into JSON stdout.
+  for (const line of result.stderr.split(/\r?\n/)) {
+    if (line.startsWith('Ensemble bead hooks:')) {
+      try { (call.stderr || process.stderr).write(`${line}\n`); } catch { /* Warning only. */ }
+    }
+  }
+  return result;
 }
 
 /**

@@ -1,6 +1,6 @@
 {
   "name": "@sunstone-partners/ensemble-development",
-  "version": "7.7.7",
+  "version": "7.7.8",
   "description": "Development agents for frontend/backend implementation",
   "main": "lib/index.js",
   "scripts": {
