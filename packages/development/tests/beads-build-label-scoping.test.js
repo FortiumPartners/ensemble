@@ -8,11 +8,10 @@
  *
  * Contract pinned here: beads are created with the TRD slug as a label; beads-build and
  * the wave runner accept --label and pass it through (scope/LABEL/ROOT_EPIC_ID fields in the
- * track payload), but do NOT pass it as `--arg scope=` to the work-graph.plan/work-graph.ready
- * capability calls: no shipped adapter path (the real beads adapter's run template, nor
- * TRD-027's builtin link-based fallback) honors a scope input, so passing it would be a pure
- * no-op dead argument (PR 7 independent review item 3). Instead, when --label is set, the wave
- * runner scopes the plan itself (Step 3b, via tracker.list).
+ * track payload) and pass it as `--arg scope=<LABEL>` to work-graph.plan/work-graph.ready: the
+ * beads adapter then plans only that label's subgraph (a repo-wide `bv --robot-plan` reads only
+ * its first track, which can belong to another TRD), and adapters without a scope path ignore
+ * the argument. Step 3b still filters the plan by label via tracker.list.
  *
  * Step 3b FILTERS, it does not refuse. Because no capability path honors a scope input, the
  * plan is repo-wide by construction, and a beads scheduler additionally returns beads that
@@ -43,21 +42,20 @@ const buildManifest = read('commands/beads-build.yaml');
 const wave = readDevelopmentSkill('ensemble-beads-build-wave').prompt;
 const waveAgent = read('agents/beads-build-wave.yaml');
 
+// The caller is the engine now: `implement delegate` passes the scoping label and `implement
+// bead-health --label` backfills it (proved against a real tracker by engine-implement-delegate and
+// engine-implement-bead-health). What stays pinned here is the contract between the two sides.
 describe('implement-trd-tasks labels the beads it scaffolds', () => {
-  test('tracker.create has no labels arg; every bead kind gets labeled via the beads-label backfill instead', () => {
-    expect(itb).toMatch(/run tracker\.create --arg title=\\?"<title>\\?" --arg type=<type> --arg description=\\?"<description>\\?"/);
-    expect(itb).toMatch(/no priority\/labels\/externalRef arg[^)]*labels backfilled later/);
-    expect(itb).toMatch(/plan\.epic`, `plan\.stories\[\]`, `plan\.tasks\[\]`, `plan\.synthesizedTests\[\]/);
+  const delegate = read('lib/engine/verbs/implement-delegate.js');
+  const health = read('lib/engine/verbs/implement-bead-health.js');
+
+  test('the delegation names the TRD slug as the label and defers completion', () => {
+    expect(delegate).toMatch(/const flags = \['--defer-completion', '--label', quote\(slug\)/);
   });
 
-  test('TRD_LABEL is defined (as the TRD slug), not just used', () => {
-    expect(itb).toMatch(/TRD_LABEL = TRD_SLUG/);
-  });
-
-  test('execution delegates with --label and backfills beads scaffolded before labels existed', () => {
-    expect(itb).toMatch(/beads-build <ROOT_EPIC_ID>.*--label <TRD_LABEL>/);
-    // inside a double-quoted YAML string the quotes are stored escaped (\")
-    expect(itb).toMatch(/beads-label --label \\?"<TRD_LABEL>\\?" --match \\?"\[trd:<TRD_SLUG>/);
+  test('beads scaffolded before labels existed are backfilled by a verb of their own', () => {
+    expect(health).toMatch(/--label` backfills the TRD's scoping label/);
+    expect(health).toMatch(/beads-label/);
   });
 });
 
@@ -92,8 +90,9 @@ describe('beads-build', () => {
 });
 
 describe('beads-build-wave', () => {
-  test('does not pass --arg scope= to work-graph.plan: no adapter path honors it, so it would be a dead no-op argument (PR 7 item 3)', () => {
-    expect(wave).not.toMatch(/run work-graph\.plan --run-id "\$RUN_ID" --arg scope=/);
+  test('passes --arg scope=<LABEL> to work-graph.plan and work-graph.ready when LABEL is set: the beads adapter plans that label subgraph, a repo-wide plan reads only a foreign first track', () => {
+    expect(wave).toMatch(/pass `--arg scope=<LABEL>` to work-graph\.plan and work-graph\.ready/);
+    expect(wave).toMatch(/never `--arg limit=`/);
   });
 
   test('drops out-of-label beads from the tracks instead of refusing the whole plan', () => {
@@ -173,8 +172,8 @@ describe('beads-build-wave', () => {
     expect(wave).toMatch(/scope: \{ ROOT_EPIC_ID, EPIC_SLUG, LABEL \(or null\),/);
   });
 
-  test('does not pass --arg scope= to work-graph.ready either, for the same reason', () => {
-    expect(wave).not.toMatch(/run work-graph\.ready --run-id "\$RUN_ID" --arg scope=/);
+  test('never passes --arg limit= to the work-graph capabilities', () => {
+    expect(wave).not.toMatch(/work-graph\.(plan|ready)[^\n]*--arg limit=[^`\s]/);
   });
 
   test('the runner agent maps the payload LABEL to --label', () => {

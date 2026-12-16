@@ -76,6 +76,13 @@ sensitive `paths` Step 1b reported and this editable prompt,
 and `{ role: "security-lane", vars: { range, diffPath, snapshotDir, sensitivePaths } }`
 and send the `brief` it returns unedited.
 
+The lane is `clean` or `findings` only when it listed as read every changed path
+except test and documentation paths that sit under no sensitive or High area;
+those it may skip, because the slice reviewers read them and the report says how
+many it was excused from. A lane that skipped a code path is `unavailable`, and
+the gate then answers `review-data-unavailable` for it (a lane that left a path
+it was required to read is never `clean`).
+
 Shape its result as the lane record `gate` grades: `{ status, findings }`,
 where `status` is `clean` (ran, found nothing), `findings` (ran, found these),
 `not-run` or `unavailable`. Every entry in `findings` is a **full ledger

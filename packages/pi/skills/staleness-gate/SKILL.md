@@ -1,7 +1,7 @@
 ---
 name: staleness-gate
 description: >-
-  Detect whether a TRD is stale before implementation and invoke
+  Detect whether a TRD is stale before implementation and run
   /ensemble-refine-trd to refresh it, halting if refinement fails. Use before
   implementing a TRD; not after implementation is underway without a resume
   check.
@@ -106,7 +106,7 @@ artifacts that do not constitute meaningful code drift:
 
 ```bash
 git ls-files --exclude-standard \
-  | grep -vE "^packages/[^/]+/commands/ensemble/|^packages/pi/prompts/|^packages/codex/\.codex/"
+  | grep -vE "^packages/[^/]+/commands/ensemble/|^packages/pi/prompts/|^packages/codex/\.codex/|^\.beads/"
 ```
 
 **Exclusion rationale:**
@@ -116,6 +116,7 @@ git ls-files --exclude-standard \
 | `packages/*/commands/ensemble/` | Generated markdown command files — updated by `npm run generate` after YAML edits; not meaningful drift |
 | `packages/pi/prompts/` | Generated pi prompt files |
 | `packages/codex/.codex/` | Generated codex skill files |
+| `.beads/` | Tracker export; scaffolding a TRD's beads rewrites it |
 | Any path in `.gitignore` | Covered by `--exclude-standard`: `dist/`, `build/`, `node_modules/`, `coverage/`, `.beads.bd/`, `.bv/`, `.ntm/`, `.opencode/`, `.dolt/` |
 
 For each file in the filtered list, retrieve its mtime (same platform-aware stat

@@ -1,0 +1,1 @@
+../../development/lib/bead-hooks-bridge.js

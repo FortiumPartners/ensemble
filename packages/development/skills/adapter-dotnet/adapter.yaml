@@ -1,0 +1,103 @@
+adapter: dotnet
+version: "1.0.0"
+
+categories:
+  - test-runner
+  - package-runner
+
+contract:
+  test-runner: "1.0"
+  package-runner: "1.0"
+
+# `node` runs this adapter's own run-test.js (`${ADAPTER_DIR}` is the directory this manifest was
+# loaded from, filled in by `runner.js#expandAdapterDir`), which calls `dotnet test` and turns
+# its TRX report into JSON. Node rather than bash: on Windows a bare `bash` can resolve to WSL's,
+# which cannot read a `C:/` path.
+binaries:
+  - node
+  - dotnet
+
+allowlist:
+  - bin: node
+    sub:
+      - "${ADAPTER_DIR}/run-test.js"
+      - "--version"
+  - bin: dotnet
+    sub:
+      - "--version"
+
+# What `dotnet`, NuGet and MSBuild need on Windows to find the SDK, the user's package cache and
+# a temp directory. The schema requires upper case; on win32 names match case-insensitively
+# (`runner.js#buildChildEnv`), so `SYSTEMROOT` also passes `SystemRoot`. A
+# name not set on the machine is skipped, so this list is inert on Linux and macOS.
+env:
+  - SYSTEMROOT
+  - COMSPEC
+  - PATHEXT
+  - USERPROFILE
+  - APPDATA
+  - LOCALAPPDATA
+  - TEMP
+  - TMP
+  - PROGRAMFILES
+  - PROGRAMDATA
+  - WINDIR
+  - DOTNET_ROOT
+  - NUGET_PACKAGES
+
+health:
+  - id: dotnet-installed
+    run: ["dotnet", "--version"]
+    timeoutMs: 15000
+  - id: node-installed
+    run: ["node", "--version"]
+    timeoutMs: 5000
+
+# Opt-in only. Never selected unless the repository's git config names its solution
+# (`git config ensemble.dotnet.solution src/App.slnx`), or `.ensemble/toolchain.yaml` selects
+# `test-runner: dotnet` / `package-runner: dotnet`. Git config is shared by every worktree of a
+# repository, which `.ensemble/toolchain.yaml` (a working-tree file) is not.
+detect:
+  - signal: git_config_set
+    key: ensemble.dotnet.solution
+
+timeouts:
+  short: 60000
+  long: 1800000
+
+capabilities:
+  # `file` is "." (whole suite), one .csproj/.sln/.slnx/directory, or space-separated *.cs test
+  # files; see SKILL.md. `framework`, `config` and `coverage` are not referenced: there is one
+  # framework-agnostic `dotnet test`, and a referenced placeholder would be mandatory on every
+  # call (`runner.js#resolveArg`). Exit 1 is a failing suite, not a crash, so it is tolerated and
+  # callers read `data.success`.
+  test-runner.run:
+    successExitCodes: [0, 1]
+    timeoutClass: long
+    run:
+      - node
+      - "${ADAPTER_DIR}/run-test.js"
+      - "--file=${file}"
+    parse:
+      format: json
+      map:
+        success: "$.success"
+        passed: "$.passed"
+        failed: "$.failed"
+        total: "$.total"
+        duration: "$.duration"
+        failures: "$.failures"
+
+  # The full-suite gate (`verification.js` calls `script=test`, `args=''`). Only `test` is
+  # supported; any other script name fails without running anything. A failing suite exits 1,
+  # which the runner reports as a failed call -- the same as `npm run test` failing.
+  package-runner.run-script:
+    timeoutClass: long
+    run:
+      - node
+      - "${ADAPTER_DIR}/run-test.js"
+      - "--script=${script}"
+    parse:
+      format: text
+      map:
+        output: "$"

@@ -9,9 +9,19 @@ description: >-
 
 # Jira Integration Skill
 
-**Purpose**: Issue management for Jira Cloud using the `jira` CLI with JSON output optimized for LLM agents.
+**Purpose**: Issue management for Jira Cloud using the `jira` command with JSON output optimized for LLM agents.
 
-**Tool**: `jira` CLI (installed globally via npm link from `~/utils/atlassian`)
+**Tool**: the `jira` command the `full` bundle ships (`packages/full/bin/jira`) -- a
+dependency-free Node script over the Jira Cloud REST v3 API (node builtins plus global
+`fetch`, no npm dependencies). Only the `full` bundle ships it, and it is on PATH only where the
+host adds an installed plugin's `bin/` to PATH (Claude Code does); the Pi and Codex bundles ship
+no `bin/`, so there a client whose `--version` prints `ensemble-client` must be put on PATH.
+
+**Bundled command coverage**: `issues read|list|create|update`, `comments create|list` and
+`--version` -- exactly the command set the `tracker` adapter invokes
+(`packages/infrastructure/skills/adapter-tracker-jira/adapter.yaml`). The wider command list
+below (`issues search`, `issues fetch`, `issues transitions`, `projects list`, `users list`)
+is not implemented by the bundled command.
 
 ---
 
@@ -21,11 +31,8 @@ description: >-
 2. [Decision Tree](#decision-tree)
 3. [Quick Command Reference](#quick-command-reference)
 4. [Pattern Recognition - Auto-Invocation](#pattern-recognition---auto-invocation)
-5. [Workflow Examples](#workflow-examples)
-6. [Error Handling](#error-handling)
-7. [JSON Output Handling](#json-output-handling)
-8. [Comparison: Quick Read vs Fetch](#comparison-quick-read-vs-fetch)
-9. [Version History](#version-history)
+5. [Comparison: Quick Read vs Fetch](#comparison-quick-read-vs-fetch)
+6. Reference files (read on demand): `references/workflow-examples.md` (worked examples for creating, checking, updating and implementing from an epic), `references/error-handling.md` (error table and `jq` parsing of the JSON output), `references/version-history.md`
 
 ---
 
@@ -34,21 +41,25 @@ description: >-
 ### Verify Installation
 
 ```bash
-# Check CLI installed
-jira --version  # Expects: 1.0.0
+# Check the bundled command is on PATH (the marker shows it is this client, not another one)
+jira --version  # Expects: jira 1.0.0 (ensemble-client)
 ```
 
 ### Authentication
 
-**Config location**: `~/utils/atlassian/.env`
+Jira Cloud REST v3 basic auth through the environment:
 
 ```env
-ATLASSIAN_CLOUD_ID=your-cloud-id
-ATLASSIAN_AUTH_TOKEN=email@domain.com:API_TOKEN
-ATLASSIAN_SITE_URL=https://your-site.atlassian.net
+JIRA_BASE_URL=https://your-site.atlassian.net
+JIRA_EMAIL=you@domain.com
+JIRA_API_TOKEN=your-api-token
+JIRA_PROJECT_KEY=VA   # optional: default project for `jira issues create`
 ```
 
-Get API token from: https://id.atlassian.com/manage-profile/security/api-tokens
+Get an API token from: https://id.atlassian.com/manage-profile/security/api-tokens
+
+`JIRA_BASE_URL` must be `https` (no embedded credentials). Legacy `ATLASSIAN_SITE_URL` and
+`ATLASSIAN_AUTH_TOKEN` (`email:token`) are fallbacks when the `JIRA_*` variable is unset.
 
 ---
 
@@ -223,89 +234,6 @@ Metadata:
 
 ---
 
-## Workflow Examples
-
-### Create Issue from Bug Report
-
-```yaml
-User: "Create a Jira issue for the login timeout bug"
-
-Steps:
-  1. Parse request: title=login timeout bug
-  2. Execute: jira issues create "Login timeout bug" --project VA --type Bug
-  3. Return: Issue key and details from JSON
-```
-
-### Check Issue Status
-
-```yaml
-User: "What's the status of VA-123?"
-
-Steps:
-  1. Parse issue ID: VA-123
-  2. Execute: jira issues read VA-123
-  3. Return: Issue title, state, assignee, priority from JSON
-```
-
-### Update Issue State
-
-```yaml
-User: "Move VA-123 to In Review and assign to John"
-
-Steps:
-  1. Get users: jira users list --query john
-  2. Find John's account ID from JSON
-  3. Update: jira issues update VA-123 --status "In Review" --assignee john-account-id
-```
-
-### Implement from Jira Epic
-
-```yaml
-User: "Implement VA-2522"
-
-Steps:
-  1. Check if reference exists: ls ./spec/jira/VA-2522.json
-  2. If not: jira issues fetch VA-2522 --output ./spec
-  3. Read requirements from ./spec/jira/*.md
-  4. Begin implementation
-  5. Update progress: jira issues update VA-2228 --status "In Progress"
-```
-
----
-
-## Error Handling
-
-| Error | Cause | Resolution |
-|-------|-------|------------|
-| `command not found: jira` | CLI not installed | `cd ~/utils/atlassian && npm link` |
-| `Missing ATLASSIAN_AUTH_TOKEN` | No credentials | Configure `~/utils/atlassian/.env` |
-| `Authentication failed` | Invalid token | Regenerate API token |
-| `Resource not found` | Invalid issue key | Verify issue exists |
-| `Status not available` | Invalid transition | Run `jira issues transitions VA-123` to see options |
-| `Rate limited` | Too many requests | CLI auto-retries with backoff |
-
----
-
-## JSON Output Handling
-
-All commands output JSON. Parse with jq:
-
-```bash
-# Get issue title
-jira issues read VA-123 | jq -r '.summary'
-
-# Get issue status
-jira issues read VA-123 | jq -r '.status'
-
-# List issue keys and titles
-jira issues list --limit 10 | jq -r '.[] | "\(.key): \(.summary)"'
-
-# Get created issue key
-jira issues create "Title" --project VA | jq -r '.key'
-```
-
----
-
 ## Comparison: Quick Read vs Fetch
 
 | Need | Use `read` | Use `fetch` |
@@ -319,11 +247,3 @@ jira issues create "Title" --project VA | jq -r '.key'
 | Real-time current data | **Yes** | Snapshot |
 
 ---
-
-## Version History
-
-- **v1.0** (2025-12-29): CLI-first architecture replacing MCP-based approach
-  - Full CRUD operations via `jira` CLI
-  - Comprehensive fetch with hierarchy traversal
-  - JSON output for LLM parsing
-  - Mirrors Linear skill pattern

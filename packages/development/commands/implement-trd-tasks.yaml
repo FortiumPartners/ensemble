@@ -1,7 +1,7 @@
 metadata:
   name: ensemble:implement-trd-tasks
   description: Implement TRD with beads project management — persistent bead hierarchy, dependency-aware execution via toolchain-cli tracker/work-graph capabilities, and cross-session resumability
-  version: 3.2.0
+  version: 3.2.1
   lastUpdated: "2026-10-21"
   category: implementation
   output_path: ensemble/implement-trd-tasks.md
@@ -19,11 +19,15 @@ metadata:
       - workflow.merge-base
     optional:
       - work-graph.plan
+      - work-graph.ready
+      - tracker.create-detailed
+      - tracker.find-by-key
       - work-graph.graph-health
       - tracker.stage-export
       - tracker.comments
       - tracker.dep-add
       - tracker.sync
+      - tracker.close-with-reason
   argument_hint: "[trd-path] [--plan] [--execute] [--branch=<name>] [--use-current-branch] [--status] [--reset-task TRD-XXX] [--list] [max parallel N] [--foreman] [<trd-path> <trd-path>... --workstream [--generate-only [--out <path>] [--allow-invalid]]]"
   allowed_tools:
     - Read

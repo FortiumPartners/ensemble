@@ -341,5 +341,8 @@ export function describeHooksForTrust(config: HooksConfig): string[] {
     const end = selection.end.map(showToken).join(", ");
     lines.push(`command ${showToken(command)}: start [${start}], end [${end}]`);
   }
+  for (const [event, names] of Object.entries(config.events ?? {})) {
+    lines.push(`event ${event}: [${names.map(showToken).join(", ")}]`);
+  }
   return lines;
 }

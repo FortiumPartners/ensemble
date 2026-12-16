@@ -4,7 +4,7 @@
  * Skill coverage: every shipped skill appears exactly once as `evaluated`, `exempt` or `missing`; only `missing` counts
  * against coverage.
  *   shipped skills  source skills `packages/<pkg>/skills/<skill>/SKILL.md` (the generated/aggregate packages `full`, `pi`,
- *                   `codex`, `opencode` are skipped: they hold copies or symlinks). A skill directory that is a symlink,
+ *                   `codex`, `opencode`, `skills` are skipped: they hold copies or symlinks). A skill directory that is a symlink,
  *                   an invalid name, or a name shipped by two source packages is an error, not a silent pick.
  *   evaluated       a VALID loaded `evals/skills/<skill>/eval.json` names it. A rejected definition leaves the skill
  *                   missing (with the rejection shown). Legacy `evals/scenarios/*` are never read: they are not skills.

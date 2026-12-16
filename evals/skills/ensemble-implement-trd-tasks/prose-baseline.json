@@ -1,0 +1,667 @@
+{
+  "provenance": {
+    "kind": "scripted prose replay, not a historical model measurement",
+    "source": "packages/development/tests/fixtures/engine/skill-before-thinning",
+    "engineCommands": 0,
+    "snapshotFields": [
+      "key",
+      "title",
+      "type",
+      "status",
+      "labels",
+      "dependencies.target",
+      "dependencies.type"
+    ],
+    "runSpecificFields": [
+      "tracker IDs mapped to title prefixes",
+      "timestamps",
+      "Git base/ending SHA and closure SHA retained in evidence"
+    ]
+  },
+  "snapshot": [
+    {
+      "key": "[trd:trd-2026-b1c2d3e4-slugify:pr:1]",
+      "title": "[trd:trd-2026-b1c2d3e4-slugify:pr:1] PR 1: Core slugify",
+      "type": "feature",
+      "status": "closed",
+      "labels": [
+        "trd-2026-b1c2d3e4-slugify"
+      ],
+      "dependencies": [
+        {
+          "target": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-001-TEST]",
+          "type": "blocks"
+        },
+        {
+          "target": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-001]",
+          "type": "blocks"
+        }
+      ]
+    },
+    {
+      "key": "[trd:trd-2026-b1c2d3e4-slugify:pr:2]",
+      "title": "[trd:trd-2026-b1c2d3e4-slugify:pr:2] PR 2: Edge cases",
+      "type": "feature",
+      "status": "closed",
+      "labels": [
+        "trd-2026-b1c2d3e4-slugify"
+      ],
+      "dependencies": [
+        {
+          "target": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-002-TEST]",
+          "type": "blocks"
+        },
+        {
+          "target": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-002]",
+          "type": "blocks"
+        },
+        {
+          "target": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-003-TEST]",
+          "type": "blocks"
+        },
+        {
+          "target": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-003]",
+          "type": "blocks"
+        }
+      ]
+    },
+    {
+      "key": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-001-TEST]",
+      "title": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-001-TEST] - [ ] **TRD-001-TEST**: Test slugify (1h)",
+      "type": "task",
+      "status": "closed",
+      "labels": [
+        "trd-2026-b1c2d3e4-slugify"
+      ],
+      "dependencies": [
+        {
+          "target": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-001]",
+          "type": "blocks"
+        }
+      ]
+    },
+    {
+      "key": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-001]",
+      "title": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-001] - [ ] **TRD-001**: Implement slugify (1h)",
+      "type": "task",
+      "status": "closed",
+      "labels": [
+        "trd-2026-b1c2d3e4-slugify"
+      ],
+      "dependencies": []
+    },
+    {
+      "key": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-002-TEST]",
+      "title": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-002-TEST] - [ ] **TRD-002-TEST**: Test trimming (1h)",
+      "type": "task",
+      "status": "closed",
+      "labels": [
+        "trd-2026-b1c2d3e4-slugify"
+      ],
+      "dependencies": [
+        {
+          "target": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-002]",
+          "type": "blocks"
+        }
+      ]
+    },
+    {
+      "key": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-002]",
+      "title": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-002] - [ ] **TRD-002**: Trim separators (1h)",
+      "type": "task",
+      "status": "closed",
+      "labels": [
+        "trd-2026-b1c2d3e4-slugify"
+      ],
+      "dependencies": [
+        {
+          "target": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-001]",
+          "type": "blocks"
+        }
+      ]
+    },
+    {
+      "key": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-003-TEST]",
+      "title": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-003-TEST] - [ ] **TRD-003-TEST**: Test non-string input (1h)",
+      "type": "task",
+      "status": "closed",
+      "labels": [
+        "trd-2026-b1c2d3e4-slugify"
+      ],
+      "dependencies": [
+        {
+          "target": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-003]",
+          "type": "blocks"
+        }
+      ]
+    },
+    {
+      "key": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-003]",
+      "title": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-003] - [ ] **TRD-003**: Handle non-string input (1h)",
+      "type": "task",
+      "status": "closed",
+      "labels": [
+        "trd-2026-b1c2d3e4-slugify"
+      ],
+      "dependencies": [
+        {
+          "target": "[trd:trd-2026-b1c2d3e4-slugify:task:TRD-001]",
+          "type": "blocks"
+        }
+      ]
+    },
+    {
+      "key": "[trd:trd-2026-b1c2d3e4-slugify]",
+      "title": "[trd:trd-2026-b1c2d3e4-slugify] Implement TRD: TRD: Slugify Util",
+      "type": "epic",
+      "status": "closed",
+      "labels": [
+        "trd-2026-b1c2d3e4-slugify"
+      ],
+      "dependencies": [
+        {
+          "target": "[trd:trd-2026-b1c2d3e4-slugify:pr:1]",
+          "type": "blocks"
+        },
+        {
+          "target": "[trd:trd-2026-b1c2d3e4-slugify:pr:2]",
+          "type": "blocks"
+        }
+      ]
+    }
+  ],
+  "head": "5bf57be058605aa1b0600e7b17633371b1289942",
+  "baseHead": "ccc5d572f272b723a6ca439744758cf7d7b38b2f",
+  "commands": [
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "preflight",
+        "--require"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "trd-cli.js",
+      "command": [
+        "scaffold-calls",
+        "docs/TRD/TRD-2026-b1c2d3e4-slugify.md"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.create"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.create"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.create"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.create"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.create"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.create"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.create"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.create"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.create"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "trd-cli.js",
+      "command": [
+        "scaffold-dep-args",
+        "docs/TRD/TRD-2026-b1c2d3e4-slugify.md"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.dep-add"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.dep-add"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.dep-add"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.dep-add"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.dep-add"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.dep-add"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.dep-add"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.dep-add"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.dep-add"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.dep-add"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.dep-add"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.dep-add"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.dep-add"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.label"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.label"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.label"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.label"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.label"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.label"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.label"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.label"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.label"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.close"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.close"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.close"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.close"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.close"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.close"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "test-runner.run"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.comment"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.close-with-reason"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.sync"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "trd-cli.js",
+      "command": [
+        "beads-stage",
+        "--match"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "workflow.commit"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "test-runner.run"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.comment"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.close-with-reason"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.sync"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "trd-cli.js",
+      "command": [
+        "beads-stage",
+        "--match"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "workflow.commit"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "review-run-cli.js",
+      "command": "prepare",
+      "exitCode": 0
+    },
+    {
+      "entry": "review-run-cli.js",
+      "command": "collect",
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.close-with-reason"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "tracker.sync"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "trd-cli.js",
+      "command": [
+        "beads-stage",
+        "--match"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "workflow.commit"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "workflow.commit"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "package-runner.run-script"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "workflow.push"
+      ],
+      "exitCode": 0
+    },
+    {
+      "entry": "toolchain-cli.js",
+      "command": [
+        "run",
+        "host.change-request-create"
+      ],
+      "exitCode": 0
+    }
+  ]
+}

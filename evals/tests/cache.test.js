@@ -32,6 +32,8 @@ describe('unchanged inputs reuse the result (AC-011-1)', () => {
     expect(doc.records).toHaveLength(4);
     expect(doc.records.every((r) => r.cached === true && r.costUsd === 0 && r.outcome !== 'incomplete')).toBe(true);
     expect(doc.results[0]).toMatchObject({ outcome: 'pass', reliable: true, withSkill: { passes: 2, runs: 2 } });
+    // The suite is charged nothing, but each reused record still names what its original run measured.
+    expect(doc.records.every((r) => typeof r.reusedCostUsd === 'number')).toBe(true);
   });
 
   test('the check can fail: under --refresh the same stub IS called (the marker appears)', () => {

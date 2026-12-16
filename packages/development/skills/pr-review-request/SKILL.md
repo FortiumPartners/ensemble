@@ -1,6 +1,6 @@
 ---
 name: pr-review-request
-description: Route a plain-language review request to the pr-review-cycle skill with the right inputs. Use when the user says "review open PRs", "review PR #N" (or a PR URL) or "review local changes"; do not use to merge (/ensemble:pr-merge), to fix feedback an existing review already left (pr-review-remediation) or to review code that is already merged (pr-review-sweep).
+description: "Route a plain-language review request to `pr-review-cycle` with the right inputs. Use when the user says \"review open PRs\", \"review PR #N\" (or a URL) or \"review local changes\"; not to merge (/ensemble:pr-merge), fix existing feedback (pr-review-remediation) or review merged code (pr-review-sweep)."
 ---
 
 # PR Review Request

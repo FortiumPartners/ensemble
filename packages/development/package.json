@@ -1,10 +1,11 @@
 {
   "name": "@sunstone-partners/ensemble-development",
-  "version": "7.1.7",
+  "version": "7.7.8",
   "description": "Development agents for frontend/backend implementation",
   "main": "lib/index.js",
   "scripts": {
     "test": "jest --passWithNoTests",
+    "refresh:review-baseline": "node scripts/refresh-pr-review-baseline-fixture.js",
     "test:coverage": "jest --coverage",
     "lint": "eslint ."
   },

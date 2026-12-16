@@ -8,11 +8,18 @@ contract:
   test-runner: "1.0"
 
 # One interpreter per shipped per-language runner script (TRD-2026-8d825f54 TRD-043):
-# packages/jest/skills/jest/run-test.js (node), packages/pytest/skills/pytest/run-test.py (python3),
-# packages/exunit/skills/exunit/run-test.exs (elixir, per its own `#!/usr/bin/env elixir` shebang --
-# NOT mix/dotnet), packages/xunit/skills/xunit/run-test.sh (bash, per its own `#!/usr/bin/env bash`
-# shebang -- it shells out to `dotnet`/`node` itself, internal to the script, not part of this
-# adapter's own argv), packages/rspec/skills/rspec/run-test.rb (ruby).
+# jest/run-test.js (node), pytest/run-test.py (python3), exunit/run-test.exs (elixir, per its own
+# `#!/usr/bin/env elixir` shebang -- NOT mix/dotnet), xunit/run-test.sh (bash, per its own
+# `#!/usr/bin/env bash` shebang -- it shells out to `dotnet`/`node` itself, internal to the
+# script, not part of this adapter's own argv), rspec/run-test.rb (ruby).
+#
+# Those scripts sit at packages/<framework>/skills/<framework>/ in the repository and at
+# skills/<framework>/ in an installed plugin, and a script path in this manifest is resolved
+# against the PROJECT, which has neither (issue 544). So every variant runs the `run-framework.js`
+# this adapter ships (`${ADAPTER_DIR}`), which finds the script from its own location, runs it
+# with the interpreter above and passes its output and exit code through. The runner starts only
+# `node` for a call; the other interpreters stay in the allowlist for their `--version` health
+# checks, which run through the same allowlist.
 binaries:
   - node
   - python3
@@ -23,23 +30,19 @@ binaries:
 allowlist:
   - bin: node
     sub:
-      - "packages/jest/skills/jest/run-test.js"
+      - "${ADAPTER_DIR}/run-framework.js"
       - "--version"
   - bin: python3
     sub:
-      - "packages/pytest/skills/pytest/run-test.py"
       - "--version"
   - bin: elixir
     sub:
-      - "packages/exunit/skills/exunit/run-test.exs"
       - "--version"
   - bin: bash
     sub:
-      - "packages/xunit/skills/xunit/run-test.sh"
       - "--version"
   - bin: ruby
     sub:
-      - "packages/rspec/skills/rspec/run-test.rb"
       - "--version"
 
 env: []
@@ -48,18 +51,31 @@ health:
   - id: node-installed
     run: ["node", "--version"]
     timeoutMs: 5000
+  # The three interpreter checks below are conditional on the project's detected
+  # language: this adapter ships one runner script per language, so a repository
+  # that is not a Python/Ruby/Elixir project has no reason to have those
+  # interpreters installed, and requiring them made `preflight --require
+  # test-runner.run` fail with MISSING_BINARY in every non-Python/Ruby/Elixir
+  # repo. `node` and `bash` stay unconditional: they back the jest and xunit
+  # runners, which are the defaults.
   - id: python3-installed
     run: ["python3", "--version"]
     timeoutMs: 5000
+    when:
+      languages: ["python"]
   - id: elixir-installed
     run: ["elixir", "--version"]
     timeoutMs: 5000
+    when:
+      languages: ["elixir"]
   - id: bash-installed
     run: ["bash", "--version"]
     timeoutMs: 5000
   - id: ruby-installed
     run: ["ruby", "--version"]
     timeoutMs: 5000
+    when:
+      languages: ["ruby"]
 
 # "default" is the shipped default for `test-runner` (toolchain.default.yaml), not
 # remote-detected, per TRD interpretation I2: a shipped default with no detect signal at all
@@ -111,31 +127,37 @@ capabilities:
     successExitCodes: [0, 1]
     run:
       - node
-      - packages/jest/skills/jest/run-test.js
+      - "${ADAPTER_DIR}/run-framework.js"
+      - jest
       - "--file"
       - "${file}"
     variants:
       framework:
         jest:
           - node
-          - packages/jest/skills/jest/run-test.js
+          - "${ADAPTER_DIR}/run-framework.js"
+          - jest
           - "--file"
           - "${file}"
         pytest:
-          - python3
-          - packages/pytest/skills/pytest/run-test.py
+          - node
+          - "${ADAPTER_DIR}/run-framework.js"
+          - pytest
           - "--file=${file}"
         exunit:
-          - elixir
-          - packages/exunit/skills/exunit/run-test.exs
+          - node
+          - "${ADAPTER_DIR}/run-framework.js"
+          - exunit
           - "--file=${file}"
         xunit:
-          - bash
-          - packages/xunit/skills/xunit/run-test.sh
+          - node
+          - "${ADAPTER_DIR}/run-framework.js"
+          - xunit
           - "--file=${file}"
         rspec:
-          - ruby
-          - packages/rspec/skills/rspec/run-test.rb
+          - node
+          - "${ADAPTER_DIR}/run-framework.js"
+          - rspec
           - "--file=${file}"
     parse:
       format: json

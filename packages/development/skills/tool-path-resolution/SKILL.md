@@ -1,6 +1,6 @@
 ---
 name: tool-path-resolution
-description: Resolve the on-disk path of an internal monorepo CLI or shell script across checkout, legacy, plugin and Pi/OMP bundle installs. Use when a command must locate a repo tool at runtime; not for paths already resolved.
+description: "Resolve the on-disk path of a monorepo CLI or script across checkout, plugin and Pi/OMP installs. Use when a command must locate a repo tool at runtime; not for paths already resolved."
 ---
 
 # Tool Path Resolution
@@ -72,6 +72,7 @@ follow-on behavior (smoke-checks, HALT wording, etc.) stays with the caller.
 | `TOOLCHAIN_CLI`         | `packages/development/lib/toolchain-cli.js` | `vendor/lib/toolchain-cli.js` |
 | `ISSUE_RUN_INDEX_CLI`   | `packages/development/lib/issue-run-index-cli.js` | `vendor/lib/issue-run-index-cli.js` |
 | `RUN_INDEX_CLI`         | `packages/development/lib/run-index-cli.js` | `vendor/lib/run-index-cli.js` |
+| `ENSEMBLE_CLI`          | `packages/development/lib/ensemble-cli.js` | `vendor/lib/ensemble-cli.js` |
 
 `VALIDATE_GIT_TOWN_SH`'s Claude Code plugin root path is nested:
 `${CLAUDE_PLUGIN_ROOT}/skills/git/git-town/scripts/validate-git-town.sh`.

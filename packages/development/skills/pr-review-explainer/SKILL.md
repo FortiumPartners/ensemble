@@ -1,6 +1,6 @@
 ---
 name: pr-review-explainer
-description: Produce a short explainer for a named module from the code as it is now, naming every file it was derived from, and refuse (with a reason, and no explainer) when the named module has no readable source. Use when a maintainer asks "explain <module>" or accepts the High-tier explainer offer on a review report; do not use to explain a diff or a finding (that is `pr-review-cycle` / `pr-review-remediation`).
+description: "Produce a short explainer for a named module from the current code, naming every source file, or refuse with a reason when it has no readable source. Use when a maintainer asks \"explain <module>\" or accepts the explainer offer on a review report; do not use to explain a diff or a finding."
 ---
 
 # PR Review Explainer

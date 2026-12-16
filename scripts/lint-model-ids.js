@@ -11,6 +11,7 @@ const path = require('path');
 const fs = require('fs');
 
 const ROOT = path.resolve(__dirname, '..');
+const { findSkillModelDrift } = require('./lib/skill-model-drift');
 
 function findYamlFiles() {
   const results = [];
@@ -77,15 +78,25 @@ function main() {
   for (const filePath of yamlFiles) {
     const content = fs.readFileSync(filePath, 'utf8');
     const modelValue = extractModelValue(content);
-    if (!modelValue) continue; // No model field — not an error
+    const relPath = path.relative(ROOT, filePath);
+    if (!modelValue) {
+      // An agent without a tier inherits the parent session's model (often
+      // Opus). Commands may omit it; agents may not.
+      if (path.basename(path.dirname(filePath)) === 'agents') {
+        errors.push(`${relPath}: missing model: (agents must declare high, medium, or low)`);
+      }
+      continue;
+    }
     if (!VALID_VALUES.has(modelValue)) {
-      const relPath = path.relative(ROOT, filePath);
       errors.push(`${relPath}: model: ${modelValue} (not a valid tier — use high, medium, or low)`);
     }
   }
 
+  // A skill-backed command's tier only takes effect through the skill's own front matter.
+  errors.push(...findSkillModelDrift(ROOT));
+
   if (errors.length > 0) {
-    console.error('Model ID lint FAILED — unknown model values:');
+    console.error('Model ID lint FAILED:');
     errors.forEach(e => console.error('  ' + e));
     process.exit(1);
   } else {

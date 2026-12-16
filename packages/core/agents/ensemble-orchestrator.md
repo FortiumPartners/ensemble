@@ -2,6 +2,7 @@
 name: "ensemble-orchestrator"
 description: "Chief orchestrator for agent mesh coordination, task delegation, and conflict resolution"
 tools: ["Read", "Task", "Write", "Edit", "Bash", "Grep", "Glob", "TodoWrite", "AskUserQuestion"]
+model: "sonnet"
 ---
 <!-- DO NOT EDIT - Generated from ensemble-orchestrator.yaml -->
 <!-- To modify this file, edit the YAML source and run: npm run generate -->

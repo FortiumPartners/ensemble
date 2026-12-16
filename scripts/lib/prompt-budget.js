@@ -28,11 +28,15 @@ const yaml = require('js-yaml');
 const { isSkillBacked, resolveSkillFile, listSkillReferences } = require('./skill-backed-command');
 
 const CEILINGS = { command: 2500, agent: 1200, skill: 1500 };
-const EXCLUDED_PACKAGES = new Set(['pi', 'codex', 'opencode']);
+const EXCLUDED_PACKAGES = new Set(['pi', 'codex', 'opencode', 'skills']);
 const BASELINE_PATH = path.join(__dirname, '..', 'prompt-budget-baseline.json');
 
+/**
+ * Words of prompt text. A front-matter `model:` line is configuration the runtime reads, not text the model is
+ * given, so it is not counted: a skill that gains its command's tier (#541) is no larger as a prompt.
+ */
 function countWords(text) {
-  const m = text.match(/\S+/g);
+  const m = text.replace(/^(---\r?\n(?:(?!---).*\r?\n)*?)model:[^\n]*\r?\n/, '$1').match(/\S+/g);
   return m ? m.length : 0;
 }
 

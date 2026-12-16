@@ -2,6 +2,7 @@
 name: "reqnroll-binding-specialist"
 description: "Fill PRD-generated Reqnroll step bindings test-first against the system under test, without ever editing the generated step-matching attributes"
 tools: ["Read", "Write", "Edit", "Bash", "Grep", "Glob"]
+model: "sonnet"
 ---
 <!-- DO NOT EDIT - Generated from reqnroll-binding-specialist.yaml -->
 <!-- To modify this file, edit the YAML source and run: npm run generate -->

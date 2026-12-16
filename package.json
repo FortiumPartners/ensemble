@@ -1,10 +1,11 @@
 {
   "name": "ensemble-plugins",
-  "version": "10.0.0",
+  "version": "10.1.21",
   "private": true,
   "description": "Ensemble Plugin Ecosystem - Modular Claude Code plugins for development workflows",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "!packages/skills"
   ],
   "scripts": {
     "test": "npm run test --workspaces --if-present",
@@ -19,12 +20,12 @@
     "check:taxonomy": "node scripts/check-taxonomy-coverage.js",
     "docs:contracts": "node scripts/generate-contract-docs.js",
     "docs:contracts:check": "node scripts/generate-contract-docs.js --check",
-    "generate": "node scripts/generate-markdown.js && node scripts/generate-run-index-lib.js",
+    "generate": "node scripts/generate-markdown.js && node scripts/generate-run-index-lib.js && node scripts/generate-bead-hooks-lib.js",
     "generate:run-index": "node scripts/generate-run-index-lib.js",
     "generate:commands": "node scripts/generate-markdown.js --type commands",
     "generate:agents": "node scripts/generate-markdown.js --type agents",
     "generate:watch": "node scripts/generate-markdown.js --watch",
-    "generate:validate": "node scripts/generate-markdown.js --validate && node scripts/generate-run-index-lib.js --check",
+    "generate:validate": "node scripts/generate-markdown.js --validate && node scripts/generate-run-index-lib.js --check && node scripts/generate-bead-hooks-lib.js --check",
     "generate:opencode": "node scripts/generate-opencode/index.js",
     "generate:pi": "npm run generate --workspace=packages/pi",
     "postgenerate:pi": "node scripts/bump-pi-version-if-changed.js",
@@ -34,6 +35,9 @@
     "release-notes": "node scripts/generate-release-notes.js",
     "release-notes:codex": "node scripts/generate-codex-release-notes.js",
     "publish:changed": "node scripts/publish-plugin.js",
+    "generate:skills": "node scripts/generate-skills/index.js",
+    "generate:skills:check": "node scripts/generate-skills/index.js --check",
+    "install:skills": "node scripts/install-skills-project.js",
     "evals": "node evals/run.js",
     "evals:coverage": "node evals/coverage.js",
     "evals:compare": "node evals/compare.js",

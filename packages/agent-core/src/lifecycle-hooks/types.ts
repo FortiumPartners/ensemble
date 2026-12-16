@@ -10,6 +10,13 @@
 /** The two lifecycle events (REQ-001). */
 export type LifecycleEventName = "command.start" | "command.end";
 
+/**
+ * The bead lifecycle events. Unlike the command events they are
+ * observational: a handler can neither block nor change the bead operation.
+ */
+export const BEAD_EVENT_NAMES = ["bead.created", "bead.started", "bead.finished"] as const;
+export type BeadEventName = (typeof BEAD_EVENT_NAMES)[number];
+
 /** The keys a command selection may use to pick handlers for an event. */
 export type SelectionKey = "start" | "end";
 
@@ -59,6 +66,11 @@ export interface HooksConfig {
   version: 1;
   hooks: Record<string, Handler>;
   commands: Record<string, CommandSelection>;
+  /**
+   * Handlers selected per bead event, in run order. Absent or empty means no
+   * bead event fires (default-deny).
+   */
+  events?: Partial<Record<BeadEventName, string[]>>;
 }
 
 /** One validation failure. `path` names the offending entry, e.g. `hooks.audit.on_error`. */
@@ -114,4 +126,25 @@ export interface HandlerOutcome {
   truncated?: boolean;
   message?: string;
   findings?: Finding[];
+}
+
+/**
+ * The event delivered to a handler for a bead transition. Optional fields are
+ * omitted when not known. Only these fields are ever sent: never a bead body,
+ * description, design or comments.
+ */
+export interface BeadLifecycleEvent {
+  event: BeadEventName;
+  bead_id: string;
+  title: string;
+  from_status: string;
+  to_status: string;
+  parent_id?: string;
+  epic_id?: string;
+  story_id?: string;
+  run_id?: string;
+  trd_slug?: string;
+  actor?: string;
+  role?: string;
+  timestamp: string;
 }

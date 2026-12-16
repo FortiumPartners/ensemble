@@ -660,12 +660,15 @@ describe("agreement with the generated agents", () => {
     expect(unknown).toEqual([]);
   });
 
-  it("recognises, as unresolved, exactly the tier roles the generated agents name when the host cannot expand them", () => {
+  it("recognises, as unresolved, every tier role the generated agents name when the host cannot expand them", () => {
     const named = new Set<string>();
     for (const name of readdirSync(GENERATED_AGENTS).filter((file) => file.endsWith(".md"))) {
       for (const role of unresolvedTierRoles(modelList(join(GENERATED_AGENTS, name)))) named.add(role);
     }
 
-    expect([...named].sort()).toEqual([...TIER_ROLES].sort());
+    // Every agent is on the medium tier, so `high` is a supported role no generated agent names today. Require that
+    // the roles named are all known and non-empty, not that every known role is in use.
+    expect(named.size).toBeGreaterThan(0);
+    expect([...named].filter((role) => !(TIER_ROLES as readonly string[]).includes(role))).toEqual([]);
   });
 });

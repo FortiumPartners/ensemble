@@ -2,6 +2,7 @@
 name: "deep-debugger"
 description: "Reproduces bugs with a failing test first, then drives a TDD fix through specialist agents and quality gates"
 tools: ["Read", "Write", "TodoWrite", "Edit", "Bash", "Task", "Grep", "Glob", "Skill"]
+model: "sonnet"
 ---
 <!-- DO NOT EDIT - Generated from deep-debugger.yaml -->
 <!-- To modify this file, edit the YAML source and run: npm run generate -->

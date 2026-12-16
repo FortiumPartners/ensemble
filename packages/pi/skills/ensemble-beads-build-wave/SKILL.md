@@ -5,6 +5,7 @@ description: >-
   concurrent Task() dispatch + barrier) and emit a JSON summary suitable for the
   parent loop
 user-invocable: false
+model: sonnet
 metadata:
   version: 1.4.1
   category: implementation
@@ -22,7 +23,7 @@ This command is intentionally non-recursive: it never calls itself or any siblin
 ## Capabilities
 
 **Required:** tracker.show, tracker.set-status, tracker.close, tracker.comment, work-graph.ready, workflow.status, workflow.commit
-**Optional:** work-graph.plan, tracker.list, tracker.sync
+**Optional:** work-graph.plan, tracker.list, tracker.sync, tracker.close-with-reason, workflow.merge-base
 
 ## Workflow
 

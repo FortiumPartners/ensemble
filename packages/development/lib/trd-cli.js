@@ -19,6 +19,8 @@
  * Subcommands:
  *   parse        <trd-path>
  *   scaffold-plan <trd-path>
+ *   scaffold-calls <trd-path>
+ *   scaffold-dep-args <trd-path> --ids <json | @file>   (id-by-title-prefix map -> tracker.dep-add args)
  *   bead-context --bead <bead-id> [--trd <path>] [--issue-json <file>]   (read by the bead executors before ANY work)
  *   phase-status <trd-path> [--closed a,b,c]
  *   next-task    <trd-path> --ready a,b [--closed a,b] [--max N]
@@ -59,7 +61,7 @@ const {
 } = require('./phase-tracker');
 const { validateTrd, analyzeTrd, requirementStatus, evidenceFromComments, isChecked } = require('./trd-checks');
 const { buildChain } = require('./verify-requirements-evidence');
-const { buildScaffoldPlan } = require('./scaffold-planner');
+const { buildScaffoldPlan, buildScaffoldCalls, buildDepArgs } = require('./scaffold-planner');
 const {
   parseReferencesBlock,
   parseTitlePrefix,
@@ -221,6 +223,63 @@ function repoRoot() {
   return process.cwd();
 }
 
+/** Directories never entered when looking for a .NET project: dependency, build-output and fixture trees. */
+const DOTNET_SCAN_SKIP = new Set([
+  'node_modules',
+  'bower_components',
+  'vendor',
+  'bin',
+  'obj',
+  'dist',
+  'build',
+  'out',
+  'coverage',
+  'fixtures',
+  'fixture',
+  'evals',
+]);
+/** The repo root plus this many directory levels below it are read. */
+const DOTNET_SCAN_MAX_DEPTH = 4;
+
+/**
+ * Does this repo hold a .NET project, i.e. a `*.csproj` or `*.sln` near the repo root? The
+ * common `src/App/App.csproj` layout is found without a solution file.
+ * Depth-bounded, glob-free and synchronous on purpose: `resolve-bdd` is a short, cheap
+ * call both commands make, `packages/core/lib/detect-framework.js` is async and glob-based
+ * (which this CLI cannot await), and an unbounded walk would descend `node_modules` and
+ * build output, where a checked-in or restored `.csproj` would turn BDD on in a non-.NET
+ * repo. Depth stops short of the deepest layouts on purpose: going deeper would pick up
+ * vendored or fixture project files (this repo's own `evals/skills/<name>/fixture` projects) and
+ * report a non-.NET repo as .NET. Read the result as "found", never as "absent".
+ * @param {string} root repo root
+ * @returns {boolean} true when a .NET project file is there
+ */
+function hasDotnetProject(root) {
+  if (!root) return false;
+  const isDotnetFile = (name) => /\.(csproj|sln)$/i.test(name);
+  const dirs = [root];
+  for (let depth = 0; depth < DOTNET_SCAN_MAX_DEPTH && dirs.length; depth += 1) {
+    const next = [];
+    for (const dir of dirs) {
+      let entries;
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const e of entries) {
+        if (e.isFile() && isDotnetFile(e.name)) return true;
+        if (!e.isDirectory()) continue;
+        if (e.name.startsWith('.') || DOTNET_SCAN_SKIP.has(e.name.toLowerCase())) continue;
+        next.push(path.join(dir, e.name));
+      }
+    }
+    dirs.length = 0;
+    dirs.push(...next);
+  }
+  return false;
+}
+
 /** Repo-root-relative forward-slash form of `p`; stays absolute if `p` lies outside the repo. */
 function toRepoRelative(p, root) {
   const real = (x) => {
@@ -311,6 +370,57 @@ function runScaffoldPlan(argv) {
 }
 
 /**
+ * `scaffold-calls <trd-path>` -> { ok:true, slug, creates, deps }
+ *
+ * The `scaffold-plan` PLAN reduced to the backend-neutral calls the scaffold executes through
+ * `toolchain-cli run`: one `tracker.create-detailed` argument set per entry (with a deterministic
+ * whitespace-free `externalKey`) and the ordered `tracker.dep-add` edges. Pure: touches no tracker.
+ */
+function runScaffoldCalls(argv) {
+  const { positionals } = parseArgs(argv);
+  const { slug, parsed, prdContext } = loadParsed(positionals[0]);
+  const plan = buildScaffoldPlan(parsed, {
+    trdSlug: slug,
+    ...referencePaths(positionals[0], parsed),
+    prdContext,
+  });
+  return { ok: true, slug, ...buildScaffoldCalls(plan) };
+}
+
+/**
+ * `scaffold-dep-args <trd-path> --ids <json | @file>` -> { ok:true, slug, deps, unresolved }
+ *
+ * `--ids` is the `{<titlePrefix>: <created work item id>}` map the scaffold recorded. Each
+ * `scaffold-calls` edge resolves to the exact `tracker.dep-add` args (`id` blocked, `dependsOnId`
+ * blocker, `type`); edges with an endpoint missing from the map land in `unresolved`, never guessed.
+ */
+function runScaffoldDepArgs(argv) {
+  const { positionals, flags } = parseArgs(argv, new Set(['ids']));
+  const raw = typeof flags.ids === 'string' ? flags.ids : '';
+  if (!raw) throw new Error('scaffold-dep-args needs --ids <json | @file>');
+  let ids;
+  try {
+    ids = JSON.parse(raw.startsWith('@') ? fs.readFileSync(raw.slice(1), 'utf8') : raw);
+  } catch (err) {
+    throw new Error(`scaffold-dep-args: --ids is not valid JSON: ${err.message}`);
+  }
+  const { slug, parsed, prdContext } = loadParsed(positionals[0]);
+  const plan = buildScaffoldPlan(parsed, {
+    trdSlug: slug,
+    ...referencePaths(positionals[0], parsed),
+    prdContext,
+  });
+  const deps = [];
+  const unresolved = [];
+  for (const edge of buildScaffoldCalls(plan).deps) {
+    const args = buildDepArgs(edge, ids);
+    if (args) deps.push(args);
+    else unresolved.push(edge);
+  }
+  return { ok: true, slug, deps, unresolved };
+}
+
+/**
  * Resolve and load the adapter manifest for the `tracker` category through the same
  * `resolveCategory`/`loadAdapter` pipeline `toolchain-cli.js#run` uses for every other
  * capability call (TRD-2026-8d825f54 TRD-025, PRD AC-016-2) -- never `br`/`bv` directly.
@@ -369,6 +479,7 @@ function runBeadContext(argv) {
       // descendant (runner.js's "## runCapabilitySync" header section) -- acceptable here
       // since `tracker.show` is a short, one-shot `br` read.
       const result = runCapabilitySync(manifest, 'tracker.show', { id: beadId }, {
+        projectRoot: process.cwd(),
         execFileOptions: { cwd: process.cwd() },
       });
       if (!result.ok) {
@@ -754,7 +865,8 @@ function resolveTrdArg(given) {
  *   -> { ok:true, enabled, source, evidence?, warning?, message }
  *
  * Thin CLI adapter over bdd-mode.js's resolveBdd (precedence: flag, ENSEMBLE_BDD, the TRD's
- * `test_approach` frontmatter, on). BDD stays on by default; these are the ways to opt out. Run by both
+ * `test_approach` frontmatter, then the repo: a repo with no .NET project is off, since Reqnroll is
+ * C#-only). Explicit choices always win; otherwise BDD follows the repo. Run by both
  * `create-trd` and `implement-trd-tasks` so the two commands agree on whether Reqnroll is in play.
  * Reads ENSEMBLE_BDD from the `env` param rather than process.env directly, like runResolveSdlc.
  *
@@ -780,7 +892,7 @@ function runResolveBdd(argv, env) {
     if (flags.trd === '') throw new Error('--trd requires a TRD path');
     trdPath = resolveTrdArg(flags.trd);
   }
-  return { ok: true, ...resolveBdd({ flag, env: env || {}, trdPath }) };
+  return { ok: true, ...resolveBdd({ flag, env: env || {}, trdPath, repo: { dotnet: hasDotnetProject(repoRoot()) } }) };
 }
 
 /** Load all TRD paths for combined workstream helpers. */
@@ -935,6 +1047,7 @@ function getBeadCounts(slug) {
       // by anything in this function.
       const result = runCapabilitySync(manifest, 'tracker.list', {}, {
         timeoutMs: 10000,
+        projectRoot: process.cwd(),
         execFileOptions: { cwd: process.cwd() },
       });
       if (!result.ok) return { total: 0, open: 0, in_progress: 0, closed: 0 };
@@ -1544,6 +1657,8 @@ function renderVerifyReport(result, meta) {
 const HANDLERS = {
   parse: (argv) => runParse(argv),
   'scaffold-plan': (argv) => runScaffoldPlan(argv),
+  'scaffold-calls': (argv) => runScaffoldCalls(argv),
+  'scaffold-dep-args': (argv) => runScaffoldDepArgs(argv),
   'bead-context': (argv) => runBeadContext(argv),
   'phase-status': (argv) => runPhaseStatus(argv),
   'next-task': (argv) => runNextTask(argv, process.env),
@@ -1585,7 +1700,7 @@ function main(argv) {
     process.stdout.write(
       JSON.stringify({
         error:
-          'Missing subcommand. Usage: trd-cli <parse|scaffold-plan|bead-context|phase-status|next-task|pr-plan|resolve-sdlc|resolve-bdd|validate-workstream|create-workstream-trd|workstream-plan|workstream-status|beads-label|beads-stage|quickstart|list|status|migrate-frontmatter|choices-read|choices-write|validate|analyze|req-status|verify> <trd-path> [...]   (bead-context takes --bead <id> [--trd <path>] [--issue-json <file>] instead of <trd-path>)',
+          'Missing subcommand. Usage: trd-cli <parse|scaffold-plan|scaffold-calls|scaffold-dep-args|bead-context|phase-status|next-task|pr-plan|resolve-sdlc|resolve-bdd|validate-workstream|create-workstream-trd|workstream-plan|workstream-status|beads-label|beads-stage|quickstart|list|status|migrate-frontmatter|choices-read|choices-write|validate|analyze|req-status|verify> <trd-path> [...]   (bead-context takes --bead <id> [--trd <path>] [--issue-json <file>] instead of <trd-path>)',
       }) + '\n'
     );
     return 1;
@@ -1621,11 +1736,14 @@ module.exports = {
   runParse,
   runBeadContext,
   runScaffoldPlan,
+  runScaffoldCalls,
+  runScaffoldDepArgs,
   runPhaseStatus,
   runNextTask,
   runPrPlan,
   runResolveSdlc,
   runResolveBdd,
+  hasDotnetProject,
   runQuickstart,
   runValidateWorkstream,
   runCreateWorkstreamTrd,

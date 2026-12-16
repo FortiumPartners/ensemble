@@ -430,3 +430,30 @@ describe('review fixes: the sandbox copy is defensive', () => {
     expect(skipped.map((s) => s.file)).toContain('linkdir');
   });
 });
+
+describe('the generated skills bundle is not a source package', () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const { findSkillPackages } = require('../lib/eval-def');
+  const repoWith = (layout) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'evals-bundle-'));
+    for (const [pkg, skill] of layout) {
+      fs.mkdirSync(path.join(root, 'packages', pkg, 'skills', skill), { recursive: true });
+      fs.writeFileSync(path.join(root, 'packages', pkg, 'skills', skill, 'SKILL.md'), '---\nname: x\n---\n');
+    }
+    return root;
+  };
+
+  // Regression: `packages/skills` (the runtime-neutral bundle) copies every skill. It sorts between `rspec` and `xunit`, so an
+  // eval for `xunit` resolved to ['skills', 'xunit'] and was loaded from the bundle, and every skill was reported shipped twice.
+  test.each(['xunit', 'pytest', 'reqnroll'])('%s resolves to its own package alone, never the bundle', (skill) => {
+    const root = repoWith([[skill, skill], ['skills', skill]]);
+    try { expect(findSkillPackages(skill, root)).toEqual([skill]); } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+
+  test('a skill that only the bundle holds is unknown, not silently sourced from it', () => {
+    const root = repoWith([['skills', 'orphan']]);
+    try { expect(findSkillPackages('orphan', root)).toEqual([]); } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+});

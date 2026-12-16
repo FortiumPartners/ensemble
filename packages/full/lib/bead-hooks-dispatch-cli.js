@@ -1,0 +1,1 @@
+../../development/lib/bead-hooks-dispatch-cli.js

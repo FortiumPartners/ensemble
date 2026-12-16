@@ -185,14 +185,50 @@ function vetOperandsAtRun(argv, dir) {
   return null;
 }
 
-/** PATH entries safe to search: absolute, not `.` or empty (those mean the current directory, which is the fixture), outside `workspace`. */
+/**
+ * PATH entries safe to search: absolute, not `.` or empty (those mean the current directory, which is the fixture), and outside
+ * `workspace`. Compared by REAL path on both sides: an entry that is a symlink into the workspace, or a workspace reached by another
+ * spelling (a symlinked root, macOS `/var` against `/private/var`), is the workspace all the same. A path that does not exist yet is
+ * resolved through its nearest existing ancestor, so a missing entry is judged by where it would be.
+ */
 function safePathEntries(parentPath, workspace) {
-  const ws = path.resolve(workspace);
+  const ws = realish(workspace);
   return String(parentPath || '').split(path.delimiter).filter((d) => {
     if (!d || !path.isAbsolute(d)) return false;
-    const r = path.resolve(d);
+    const r = realish(d);
     return !(r === ws || r.startsWith(ws + path.sep));
   });
+}
+
+const CLI_MASK_SCRIPT = '#!/bin/sh\necho "ensemble: command not found" >&2\nexit 127\n';
+
+/**
+ * A directory holding an `ensemble` that is "command not found", for the arm that does not have the plugin. The `ensemble` CLI is
+ * shipped in the full bundle's `bin/` (Claude Code puts a plugin's `bin/` on PATH), so a run without the plugin has none: but an
+ * `ensemble` from ANY checkout on the machine's PATH (another worktree, an `npm link`) would otherwise answer, and the baseline could
+ * drive the engine. Put first on PATH, this shadows it without dropping the entry, which may hold system tools too.
+ *
+ * One mask serves every run that shares `dir` (scenarios run concurrently under one workdir), so it is written once and never
+ * rewritten in place: an existing correct mask is left alone, and a missing or wrong one is replaced by renaming a complete file
+ * over it, so no process can ever execute a half-written `ensemble` (an empty one would answer "success").
+ * @param {string} dir where to create the directory (created if missing)
+ * @returns {string} the directory to put first on PATH
+ */
+function makeCliMask(dir) {
+  const mask = path.join(dir, 'ensemble-cli-mask');
+  const file = path.join(mask, 'ensemble');
+  fs.mkdirSync(mask, { recursive: true });
+  try {
+    if (fs.readFileSync(file, 'utf8') === CLI_MASK_SCRIPT && (fs.statSync(file).mode & 0o111) !== 0) return mask;
+  } catch { /* missing or unreadable: write it */ }
+  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+  try {
+    fs.writeFileSync(tmp, CLI_MASK_SCRIPT, { mode: 0o755 });
+    fs.renameSync(tmp, file);
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+  return mask;
 }
 
 /** Absolute path of the executable `name` on `entries`, or null. */
@@ -291,4 +327,5 @@ function checkAfterSetup(dir, configBefore) {
   return null;
 }
 
-module.exports = { validateSetup, runSetup, killGroup, ALLOWED_BINARIES, checkAfterSetup, safePathEntries, resolveBinary, setupEnv, COMMAND_TIMEOUT_MS, TOTAL_TIMEOUT_MS, MAX_OUTPUT_BYTES, MAX_COMMANDS };
+module.exports = {
+  makeCliMask, validateSetup, runSetup, killGroup, ALLOWED_BINARIES, checkAfterSetup, safePathEntries, resolveBinary, setupEnv, COMMAND_TIMEOUT_MS, TOTAL_TIMEOUT_MS, MAX_OUTPUT_BYTES, MAX_COMMANDS };

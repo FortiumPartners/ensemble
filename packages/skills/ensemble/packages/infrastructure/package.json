@@ -1,0 +1,31 @@
+{
+  "name": "@sunstone-partners/ensemble-infrastructure",
+  "version": "6.1.5",
+  "description": "Infrastructure management for AWS, Kubernetes, Docker, Helm, Fly.io",
+  "main": "lib/index.js",
+  "scripts": {
+    "test": "jest --passWithNoTests",
+    "test:coverage": "jest --coverage",
+    "lint": "eslint ."
+  },
+  "keywords": [
+    "infrastructure",
+    "devops",
+    "kubernetes",
+    "aws",
+    "ensemble"
+  ],
+  "author": "Sunstone Partners",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Sunstone-Partners/ensemble.git",
+    "directory": "packages/infrastructure"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0"
+  },
+  "peerDependencies": {
+    "@sunstone-partners/ensemble-core": "^6.0.0"
+  }
+}

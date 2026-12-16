@@ -2,6 +2,7 @@
 name: ensemble-requirement-status
 description: "On-demand requirement satisfaction report — TRD checkbox rollups plus bead status and req-verified tokens"
 disable-model-invocation: true
+model: "sonnet"
 metadata:
   version: "3.0.0"
   category: implementation

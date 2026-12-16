@@ -201,6 +201,9 @@ function toRunResult(ev, validated) {
     invoked: rec.invoked === null ? undefined : rec.invoked,
     graders, judgedScore: scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null, judgeModel: rec.judgeModel,
     turns, costUsd: 0, durationMs: rec.durationMs, cached: true, cachedAt: storedAt, timedOut: false,
+    // What the original run measured. Not charged to this suite (costUsd stays 0) but kept so a spend report can still count it.
+    reusedCostUsd: rec.costUsd, inputTokens: rec.inputTokens, outputTokens: rec.outputTokens,
+    cacheCreationInputTokens: rec.cacheCreationInputTokens, cacheReadInputTokens: rec.cacheReadInputTokens, modelUsage: rec.modelUsage,
   };
 }
 

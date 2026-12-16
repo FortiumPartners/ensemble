@@ -15,13 +15,13 @@
  * it didn't surface in TRD-046's own white-box tests.
  *
  * Scenario 1 ("Other categories have contract and one default only"): given the first-release
- * tree, every category other than tracker and host (the ten `RESTRICTED_CATEGORIES` in
+ * tree, every category other than tracker and host (the eight `RESTRICTED_CATEGORIES` in
  * `scripts/lib/default-only-check.js`) has a contract file under
  * `packages/development/toolchain/categories/` and exactly one shipped default adapter
  * directory, no alternative. Verified by calling `checkDefaultOnly` directly against the real
  * `packages/development/toolchain/categories` and `packages/` directories (no mocking) and
  * asserting its exact `{ok: true, errors: []}` return shape -- plus an independent,
- * `checkDefaultOnly`-bypassing filesystem walk of the same ten categories that reads
+ * `checkDefaultOnly`-bypassing filesystem walk of the same eight categories that reads
  * `packages/*\/skills/adapter-<category>-*` directly, so this scenario's "true today" proof
  * does not depend solely on the one function under independent test.
  *

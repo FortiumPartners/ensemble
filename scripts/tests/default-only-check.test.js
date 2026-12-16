@@ -2,8 +2,8 @@
 /**
  * Tests for the "default-only" adapter invariant (TRD-2026-8d825f54 TRD-046):
  * scripts/lib/default-only-check.js's `checkDefaultOnly` asserts that each of the ten
- * restricted toolchain categories (worktree, ci-local, review, lint, test-runner, e2e-quality,
- * container-deploy, iac, platform-cloud, package-runner) has exactly one shipped adapter and
+ * restricted toolchain categories (worktree, ci-local, review, lint, e2e-quality,
+ * container-deploy, iac, platform-cloud) has exactly one shipped adapter and
  * its own category contract file.
  *
  * Mutation proof below operates on a fresh os.tmpdir() copy of
@@ -103,7 +103,7 @@ function mutateAndRequireCheck(needle, replacement) {
 }
 
 describe('checkDefaultOnly against the real repo tree', () => {
-  test('all 10 restricted categories are compliant after TRD-042/043/044', () => {
+  test('all 8 restricted categories are compliant after TRD-042/043/044', () => {
     const result = checkDefaultOnly(REAL_CATEGORIES_DIR, REAL_PACKAGES_DIR);
     expect(result).toEqual({ ok: true, errors: [] });
   });

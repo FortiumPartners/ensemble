@@ -46,6 +46,53 @@ const FRAMEWORK_SKILL_REWRITES = [
   [/skills\/\{framework\}\//g, '.codex/skills/<framework>/'],
 ];
 
+// Shared skills are the non-command, non-adapter, non-framework skills of these packages
+// (tool-path-resolution, detect-stack, pr-review-cycle, ...). A command skill points at one by
+// `skills/<name>/...`, which resolves from `.codex/` only if the bundle carries it there.
+const SHARED_SKILL_PACKAGES = ['core', 'development'];
+// Directories that are a skill's own tests or installed dependencies, never part of an install (as the Pi copier leaves them out).
+const SHARED_SKILL_AUTHORING_DIRS = new Set(['__tests__', 'node_modules']);
+
+/** Directory names of the shared skills under `packagesDir` (no `ensemble-*` wrapper, `adapter-*` or framework skill). */
+function sharedSkillNames(packagesDir = PACKAGES_DIR) {
+  const names = new Set();
+  for (const pkg of SHARED_SKILL_PACKAGES) {
+    const skillsDir = path.join(packagesDir, pkg, 'skills');
+    if (!fs.existsSync(skillsDir)) continue;
+    for (const entry of fs.readdirSync(skillsDir, { withFileTypes: true })) {
+      if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
+      if (entry.name.startsWith('ensemble-') || entry.name.startsWith('adapter-') || AVAILABLE_SKILLS.has(entry.name)) continue;
+      if (fs.existsSync(path.join(skillsDir, entry.name, 'SKILL.md'))) names.add(entry.name);
+    }
+  }
+  return [...names].sort();
+}
+
+/**
+ * A text rewrite that makes a pointer to a shared skill resolve from where Codex runs, the project root
+ * (the same reason a framework skill's `skills/react/` becomes `.codex/skills/react/`). Three spellings an
+ * Ensemble source uses are rewritten: the source-tree path `packages/<pkg>/skills/<name>/` and the plugin-relative
+ * `skills/<name>/` and `./skills/<name>/`. A path with anything else in front of `skills/`, and any other skill's path, is left alone.
+ * With no shared skills (a fixture tree) the rewrite changes nothing.
+ * @param {string[]} names shared skill names (`sharedSkillNames`)
+ * @returns {(text: string) => string}
+ */
+function sharedSkillPointerRewrite(names) {
+  if (names.length === 0) return (text) => text;
+  const alternation = names.join('|');
+  const sourcePath = new RegExp(`(?<![\\w./-])packages\\/[\\w-]+\\/skills\\/(${alternation})\\/`, 'g');
+  // The plugin-relative form, bare (`skills/x/`) or current-directory relative (`./skills/x/`, as in a `require('./skills/x/y')`
+  // example); `../skills/x/` and any longer prefix stay as written. The `./` is kept so the result is `./.codex/skills/x/`.
+  const pluginPath = new RegExp(`(?<![\\w./-])(\\.\\/)?skills\\/(${alternation})\\/`, 'g');
+  return (text) => text.replace(sourcePath, '.codex/skills/$1/').replace(pluginPath, '$1.codex/skills/$2/');
+}
+
+/** Copy `source` to `dest`; a markdown file goes through `rewrite` (see `sharedSkillPointerRewrite`), anything else is copied byte for byte. */
+function copyWithRewrite(source, dest, rewrite, dryRun, verbose) {
+  if (!source.toLowerCase().endsWith('.md')) return copyFile(source, dest, dryRun, verbose);
+  return writeFile(dest, rewrite(readFile(source)), dryRun, verbose);
+}
+
 // Framework skills ship to Codex lean: SKILL.md only (packages/codex/tests/package-structure.test.js
 // pins that for react). These also carry their REFERENCE.md.
 const FRAMEWORK_SKILLS_WITH_REFERENCE = new Set(['reqnroll']);
@@ -348,8 +395,61 @@ function copyAdapterSkills({ dryRun, verbose, packagesDir = PACKAGES_DIR, output
     if (fs.existsSync(adapterYaml)) {
       copyFile(adapterYaml, path.join(outputDir, 'skills', adapterName, 'adapter.yaml'), dryRun, verbose);
     }
+
+    // Scripts the manifest runs: an in-process work-graph module (`module: work-graph-module.js`)
+    // or a script it calls through `${ADAPTER_DIR}` (adapter-dotnet's run-test.js).
+    for (const name of fs.readdirSync(adapterDir).filter((file) => file.endsWith('.js'))) {
+      copyFile(path.join(adapterDir, name), path.join(outputDir, 'skills', adapterName, name), dryRun, verbose);
+    }
   }
 
+  return count;
+}
+
+/**
+ * Copy the shared skills (`sharedSkillNames`) to `.codex/skills/<name>/`: a command skill that sends the
+ * model to one (`skills/tool-path-resolution/SKILL.md`) must find it in the installed bundle. Unlike a
+ * framework skill, a shared skill ships with every file below its directory (symlinks followed, dotfiles,
+ * `__tests__` and `node_modules` skipped): its SKILL.md names scripts, templates and reference files by relative path, and a shipped
+ * skill that points at a file the bundle lacks is the same dangling pointer one level down. Only the
+ * SKILL.md is rewritten (frontmatter synthesis and `normalizeSkillBody`) and every markdown file has its
+ * shared-skill pointers rewritten (`sharedSkillPointerRewrite`); every other file is copied byte for byte. A name shipped by both packages fails loudly, as adapter names do.
+ */
+function copySharedSkills({ dryRun, verbose, packagesDir = PACKAGES_DIR, outputDir = OUTPUT_DIR }) {
+  const names = sharedSkillNames(packagesDir);
+  const rewrite = sharedSkillPointerRewrite(names);
+  const sourcesByName = new Map();
+  for (const name of names) sourcesByName.set(name, []);
+  for (const pkg of SHARED_SKILL_PACKAGES) {
+    for (const name of sourcesByName.keys()) {
+      const dir = path.join(packagesDir, pkg, 'skills', name);
+      if (fs.existsSync(path.join(dir, 'SKILL.md'))) sourcesByName.get(name).push(dir);
+    }
+  }
+  for (const [name, sources] of sourcesByName) {
+    if (sources.length > 1) {
+      throw new Error(
+        `Shared skill name collision: "${name}" is shipped by multiple packages (${sources.join(', ')}); ` +
+          "Codex output is keyed by the skill directory's own name."
+      );
+    }
+  }
+
+  let count = 0;
+  for (const [name, [skillDir]] of sourcesByName) {
+    for (const rel of filesBelow(skillDir)) {
+      if (rel.split('/').some((part) => SHARED_SKILL_AUTHORING_DIRS.has(part))) continue;
+      const source = path.join(skillDir, rel);
+      const dest = path.join(outputDir, 'skills', name, ...rel.split('/'));
+      if (rel === 'SKILL.md') {
+        const parsed = parseFrontmatter(readFile(source));
+        writeFile(dest, `${yamlFrontmatter(skillFrontmatter(parsed, name))}\n${rewrite(normalizeSkillBody(parsed.content))}\n`, dryRun, verbose);
+      } else {
+        copyWithRewrite(source, dest, rewrite, dryRun, verbose);
+      }
+    }
+    count += 1;
+  }
   return count;
 }
 
@@ -494,6 +594,7 @@ function syncOpenAiPolicy(skillFile, destDir, dryRun, verbose) {
  * so does a manifest whose skill does not exist, before anything is written.
  */
 function generateCommandSkills({ dryRun, verbose, packagesDir = PACKAGES_DIR, outputDir = OUTPUT_DIR, rootDir = ROOT }) {
+  const rewriteSharedPointers = sharedSkillPointerRewrite(sharedSkillNames(packagesDir));
   const commandYamlFiles = globSync(toGlobPattern(path.join(packagesDir, '*/commands/*.yaml')))
     .filter((file) => !ADAPTER_SOURCE_EXCLUDED_PACKAGES.has(owningPackage(file, packagesDir)))
     .sort();
@@ -543,12 +644,12 @@ function generateCommandSkills({ dryRun, verbose, packagesDir = PACKAGES_DIR, ou
       const sourceDir = path.dirname(skillFile);
       const destDir = path.join(outputDir, 'skills', 'commands', yamlByFile.get(yamlFile).skill);
       claimSkill(path.join(destDir, 'SKILL.md'), skillFile);
-      copyFile(skillFile, path.join(destDir, 'SKILL.md'), dryRun, verbose);
+      copyWithRewrite(skillFile, path.join(destDir, 'SKILL.md'), rewriteSharedPointers, dryRun, verbose);
       for (const rel of skillReferenceFiles(sourceDir)) {
         const from = path.join(sourceDir, SKILL_REFERENCES_DIR, ...rel.split('/'));
         const dest = path.join(destDir, SKILL_REFERENCES_DIR, ...rel.split('/'));
         claim(dest, from);
-        copyFile(from, dest, dryRun, verbose);
+        copyWithRewrite(from, dest, rewriteSharedPointers, dryRun, verbose);
       }
       syncOpenAiPolicy(skillFile, destDir, dryRun, verbose);
       continue;
@@ -618,7 +719,7 @@ function generateCommandSkills({ dryRun, verbose, packagesDir = PACKAGES_DIR, ou
       'Follow the workflow below, adapt to the current repository, and keep outputs structured.',
       '',
       ...(subcommandsSection ? [subcommandsSection] : []),
-      normalizeSkillBody(mirroredContent),
+      rewriteSharedPointers(normalizeSkillBody(mirroredContent)),
       '',
     ].join('\n');
 
@@ -707,7 +808,7 @@ function main() {
   ensureDir(path.join(OUTPUT_DIR, 'agents'), dryRun);
   ensureDir(path.join(OUTPUT_DIR, 'skills'), dryRun);
 
-  const skillCount = copyFrameworkSkills(options) + copyAdapterSkills(options);
+  const skillCount = copyFrameworkSkills(options) + copyAdapterSkills(options) + copySharedSkills(options);
   vendorCodexToolchain(options);
   const commandCount = generateCommandSkills(options);
   const agentCount = generateAgents(options);
@@ -733,5 +834,8 @@ module.exports = {
   generateCommandSkills,
   sandboxModeFor,
   copyAdapterSkills,
+  copySharedSkills,
+  sharedSkillNames,
+  sharedSkillPointerRewrite,
   vendorCodexToolchain,
 };

@@ -199,11 +199,21 @@ function vendorToolchainLibrary({ sourceRoot, vendorRoot, packageName, dryRun = 
   if (fs.existsSync(runTraceSource)) {
     files.push(copyFileEnsured(runTraceSource, path.join(libDest, 'run-trace.js'), dryRun));
   }
+  // Bead observation is optional at runtime but all of its executable dependencies must ship together.
+  for (const name of ['bead-hooks-bridge.js', 'bead-hooks-dispatch-cli.js', 'bead-refs.js']) {
+    const source = path.join(sourceRoot, 'packages/development/lib', name);
+    if (fs.existsSync(source)) files.push(copyFileEnsured(source, path.join(libDest, name), dryRun));
+  }
+  const hookRuntimeDest = path.join(libDest, 'bead-hooks-runtime');
+  const existingHookRuntime = listFilesRecursive(hookRuntimeDest);
+  const writtenHookRuntime = copyDirRecursive(path.join(sourceRoot, 'packages/development/lib/bead-hooks-runtime'), hookRuntimeDest, dryRun);
+  files.push(...writtenHookRuntime);
   const writtenToolchainLibFiles = copyDirRecursive(toolchainLibSource, toolchainLibDest, dryRun);
   const writtenToolchainDataFiles = copyDirRecursive(toolchainDataSource, toolchainDataDest, dryRun);
   files.push(...writtenToolchainLibFiles, ...writtenToolchainDataFiles);
 
   const removedFiles = [
+    ...pruneStaleFiles(existingHookRuntime, writtenHookRuntime, dryRun, hookRuntimeDest),
     ...pruneStaleFiles(existingToolchainLibFiles, writtenToolchainLibFiles, dryRun, toolchainLibDest),
     ...pruneStaleFiles(existingToolchainDataFiles, writtenToolchainDataFiles, dryRun, toolchainDataDest),
   ];

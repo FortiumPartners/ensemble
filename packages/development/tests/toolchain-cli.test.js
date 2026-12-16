@@ -253,11 +253,27 @@ describe('explain/resolve: full five-tier precedence chain', () => {
 
   test('explain(ctx) matches the full expected map, including every default-tier category', () => {
     const result = explain(ctx);
-    expect(result.data).toEqual(EXPECTED_DATA);
+    // explain adds a per-capability native/fallback map to the work-graph row (TRD-026); resolve does not.
+    const expected = {
+      ...EXPECTED_DATA,
+      'work-graph': {
+        ...EXPECTED_DATA['work-graph'],
+        capabilities: {
+          'work-graph.ready': 'native',
+          'work-graph.plan': 'native',
+          'work-graph.graph-health': 'native'
+        }
+      }
+    };
+    expect(result.data).toEqual(expected);
   });
 
-  test('resolve(ctx) is identical to explain(ctx)', () => {
-    expect(resolve(ctx)).toEqual(explain(ctx));
+  test('resolve(ctx) equals explain(ctx) except for the explain-only work-graph capabilities map', () => {
+    expect(resolve(ctx).data).toEqual(EXPECTED_DATA);
+    const explained = explain(ctx);
+    const { capabilities, ...rest } = explained.data['work-graph'];
+    expect(capabilities).toBeDefined();
+    expect({ ...explained.data, 'work-graph': rest }).toEqual(resolve(ctx).data);
   });
 });
 
@@ -424,7 +440,7 @@ function mkRepoLocalAdapter(projectRoot, adapterId, overrides = {}) {
 /**
  * Minimal, explicit child env for every real subprocess spawned below: only `PATH` is
  * inherited. This deliberately strips `CI`, `ENSEMBLE_NON_INTERACTIVE`, `FOREMAN_TASK_TITLE`,
- * `CLAUDE_SESSION_ID` and `ENSEMBLE_SESSION_ID` from whatever the real host/CI environment
+ * `CLAUDE_SESSION_ID`, `CLAUDE_CODE_SESSION_ID` and `ENSEMBLE_SESSION_ID` from whatever the real host/CI environment
  * happens to set, so `confirm.js`'s non-interactive/session-key precedence chains behave
  * identically and deterministically regardless of where this suite runs (matching
  * `scripts/tests/toolchain-confirm.test.js`'s own "production wiring" convention).
@@ -595,7 +611,7 @@ describe('preflight: requireCapabilities gating before health checks (TRD-013/TR
       });
       mkInstalledAdapter(projectRoot, 'fixture-preflight-cat-b-workgraph', {
         categories: ['work-graph'],
-        contract: { 'work-graph': '1.0' },
+        contract: { 'work-graph': '2.0' },
         health: [],
         // Deliberately no 'work-graph.ready' capability.
         capabilities: {}
@@ -638,7 +654,7 @@ describe('preflight: requireCapabilities gating before health checks (TRD-013/TR
       mkInstalledAdapter(projectRoot, 'fixture-preflight-cat-ok-a-tracker', { health: [] });
       mkInstalledAdapter(projectRoot, 'fixture-preflight-cat-ok-b-workgraph', {
         categories: ['work-graph'],
-        contract: { 'work-graph': '1.0' },
+        contract: { 'work-graph': '2.0' },
         health: [],
         capabilities: {
           'work-graph.ready': { run: [process.execPath, '-e', 'process.stdout.write("ready")'] }
@@ -900,7 +916,7 @@ describe('preflight + confirm-record then run: full gate satisfied across three 
 
       const preflightRes = spawnSync(
         'node',
-        [CLI, 'preflight', '--require', 'tracker.show', '--run-id', runId, '--json'],
+        [CLI, 'preflight', '--require', 'tracker.create', '--run-id', runId, '--json'],
         { cwd: projectRoot, env, encoding: 'utf8' }
       );
       expect(preflightRes.status).toBe(0);
@@ -1172,11 +1188,19 @@ describe('detection-selected adapter works end to end through preflight/run/conf
       try {
         const needle =
           "    : await runCapability(loaded.manifest, capability, args, {\n" +
+          "        runId,\n" +
           "        source,\n" +
+          "        timeouts: projectTimeouts,\n" +
+          "        projectRoot,\n" +
+          "        adapterDir: loaded.dir,\n" +
           "        execFileOptions: { cwd: projectRoot }\n" +
           "      });";
         const replacement =
           "    : await runCapability(loaded.manifest, capability, args, {\n" +
+          "        runId,\n" +
+          "        timeouts: projectTimeouts,\n" +
+          "        projectRoot,\n" +
+          "        adapterDir: loaded.dir,\n" +
           "        execFileOptions: { cwd: projectRoot }\n" +
           "      });";
         const mutatedCli = mutateAndRequire(mutantRoot.cliPath, needle, replacement);
@@ -1425,7 +1449,12 @@ describe('work-graph auto resolution: real CLI subprocess, both branches (TRD-02
       expect(JSON.parse(explainRes.stdout).data['work-graph']).toEqual({
         adapter: 'beads',
         source: 'default',
-        autoVia: 'tracker-capabilities'
+        autoVia: 'tracker-capabilities',
+        capabilities: {
+          'work-graph.ready': 'native',
+          'work-graph.plan': 'native',
+          'work-graph.graph-health': 'native'
+        }
       });
     } finally {
       fs.rmSync(projectRoot, { recursive: true, force: true });
@@ -1471,7 +1500,12 @@ describe('work-graph auto resolution: real CLI subprocess, both branches (TRD-02
       expect(JSON.parse(explainRes.stdout).data['work-graph']).toEqual({
         adapter: 'work-graph-links-fallback',
         source: 'default',
-        autoVia: 'builtin-fallback'
+        autoVia: 'builtin-fallback',
+        capabilities: {
+          'work-graph.ready': 'native',
+          'work-graph.plan': 'native',
+          'work-graph.graph-health': 'native'
+        }
       });
 
       const preflightRes = spawnSync(
@@ -1534,7 +1568,7 @@ describe('work-graph auto resolution: real CLI subprocess, both branches (TRD-02
     }
   });
 
-  test("branch (b), required-and-absent halt: work-graph.graph-health required by preflight, tracker lacks work-graph and the built-in fallback does not implement graph-health either -> UNAVAILABLE naming the fallback adapter, exit non-zero, no preflight record written, before any health check spawns", () => {
+  test("branch (b), graph-health: work-graph.graph-health required by preflight, tracker lacks work-graph, the built-in fallback now answers it (TRD-026) -> exit 0, ok:true, resolves to the fallback, preflight record written", () => {
     const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'toolchain-cli-wg-halt-'));
     const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'toolchain-cli-wg-halt-bin-'));
     try {
@@ -1544,10 +1578,8 @@ describe('work-graph auto resolution: real CLI subprocess, both branches (TRD-02
       mkNoWorkGraphTrackerAdapter(projectRoot, 'fixture-wg-halt-tracker', binPath, {
         declareDependencies: false
       });
-      // 'work-graph' is deliberately left unset -> shipped default 'auto', which (per the
-      // branch (b) test above) expands to the built-in 'work-graph-links-fallback' adapter --
-      // whose own scope is only work-graph.ready/work-graph.plan, so work-graph.graph-health
-      // is genuinely unavailable through BOTH the tracker and the resolved fallback.
+      // 'work-graph' is deliberately left unset -> shipped default 'auto', which expands to the
+      // built-in 'work-graph-links-fallback' adapter; it implements graph-health from the shared scan.
       const env = cleanSpawnEnv();
       const runId = 'wg-halt-run';
 
@@ -1557,15 +1589,15 @@ describe('work-graph auto resolution: real CLI subprocess, both branches (TRD-02
         { cwd: projectRoot, env, encoding: 'utf8' }
       );
 
-      expect(res.status).not.toBe(0);
+      expect(res.status).toBe(0);
       const parsed = JSON.parse(res.stdout);
-      expect(parsed.ok).toBe(false);
-      expect(parsed.error.code).toBe('UNAVAILABLE');
-      expect(parsed.error.message).toContain('work-graph.graph-health');
-      expect(parsed.error.message).toContain('work-graph-links-fallback');
+      expect(parsed.ok).toBe(true);
 
       const recordPath = path.join(projectRoot, '.ensemble', 'state', 'toolchain', `preflight-${runId}.json`);
-      expect(fs.existsSync(recordPath)).toBe(false);
+      expect(fs.existsSync(recordPath)).toBe(true);
+
+      const explainRes = spawnSync('node', [CLI, 'explain', '--json'], { cwd: projectRoot, env, encoding: 'utf8' });
+      expect(JSON.parse(explainRes.stdout).data['work-graph'].adapter).toBe('work-graph-links-fallback');
     } finally {
       fs.rmSync(projectRoot, { recursive: true, force: true });
       fs.rmSync(binDir, { recursive: true, force: true });
@@ -1573,7 +1605,7 @@ describe('work-graph auto resolution: real CLI subprocess, both branches (TRD-02
   });
 
   describe('mutation-proof: the "auto" resolver\'s tracker-vs-fallback branch selection actually matters for which adapter a required-and-absent halt names', () => {
-    test("forcing resolveWorkGraphAdapter's 'auto' expansion to always treat the tracker as providing work-graph (skipping the real trackerProvidesWorkGraph check) makes the required-and-absent halt above wrongly name the TRACKER adapter instead of 'work-graph-links-fallback'", async () => {
+    test("forcing resolveWorkGraphAdapter's 'auto' expansion to always treat the tracker as providing work-graph (skipping the real trackerProvidesWorkGraph check) makes a graph-health requirement wrongly halt UNAVAILABLE naming the TRACKER adapter, where the real resolver (test above) resolves to 'work-graph-links-fallback' and passes", async () => {
       const mutantRoot = makeMutantToolchainRoot();
       try {
         const resolverPath = path.join(mutantRoot.toolchainLibDir, 'work-graph-resolve.js');
@@ -1604,7 +1636,7 @@ describe('work-graph auto resolution: real CLI subprocess, both branches (TRD-02
           expect(parsed.error.code).toBe('UNAVAILABLE');
           // The mutated resolver now (wrongly) treats the tracker-only adapter as if it
           // provided work-graph itself, so the halt names the TRACKER adapter, never the
-          // built-in fallback -- exactly what the real (unmutated) test above disproves.
+          // built-in fallback -- exactly what the real (unmutated) test above disproves (it passes with the fallback).
           expect(parsed.error.message).toContain('fixture-wg-halt-mutant-tracker');
           expect(parsed.error.message).not.toContain('work-graph-links-fallback');
         } finally {
@@ -1622,9 +1654,9 @@ describe('work-graph auto resolution: real CLI subprocess, both branches (TRD-02
       const mutantRoot = makeMutantToolchainRoot();
       try {
         const needle =
-          "  let workGraphTrackerManifest = null;\n" + "  if (category === 'work-graph') {";
+          "  let resolvedWorkGraph = null;\n" + "  if (category === 'work-graph') {";
         const replacement =
-          "  let workGraphTrackerManifest = null;\n" + "  if (false && category === 'work-graph') {";
+          "  let resolvedWorkGraph = null;\n" + "  if (false && category === 'work-graph') {";
         const mutatedCli = mutateAndRequire(mutantRoot.cliPath, needle, replacement);
 
         const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'toolchain-cli-wg-mutant-'));
@@ -1647,6 +1679,187 @@ describe('work-graph auto resolution: real CLI subprocess, both branches (TRD-02
           expect(parsed.error.message).toContain("'auto'");
         } finally {
           fs.rmSync(projectRoot, { recursive: true, force: true });
+        }
+      } finally {
+        mutantRoot.cleanup();
+      }
+    });
+  });
+});
+
+describe('run(): human-readable printResult() of a mapped OBJECT (reporter finding 10 [object Object])', () => {
+  /** Install a fixture TRACKER adapter (never a work-graph one: the work-graph `auto`
+   * resolver would select the shipped fallback adapter and this test must exercise the
+   * generic per-category `run` path, exactly like tracker) backed by the real stub binary
+   * written by `writeNoWorkGraphTrackerStub`, declaring one capability WITH a `parse` block
+   * (`tracker.show` -- the runner's `mapAndValidateOutput` returns `mapOutput`'s mapped
+   * OBJECT for it) and one WITHOUT (`tracker.list` -- the runner returns the tool's raw
+   * stdout STRING unchanged). This is the same two shapes the real
+   * `packages/development/skills/adapter-tracker-beads/adapter.yaml` produces for
+   * `work-graph.ready`/`work-graph.plan` (both have `parse` blocks) vs
+   * `tracker.sync`/`tracker.list` (both do not). */
+  function mkPrintShapeTrackerAdapter(projectRoot, adapterId, binPath) {
+    const skillDir = path.join(projectRoot, 'packages', 'fixture-pkg', 'skills', adapterId);
+    fs.mkdirSync(skillDir, { recursive: true });
+    const manifest = {
+      adapter: adapterId,
+      version: '1.0.0',
+      categories: ['tracker'],
+      contract: { tracker: '1.0' },
+      binaries: [binPath],
+      allowlist: [{ bin: binPath, sub: ['list', 'show'] }],
+      env: [],
+      health: [],
+      detect: [],
+      capabilities: {
+        'tracker.list': { run: [binPath, 'list'] },
+        'tracker.show': {
+          run: [binPath, 'show', '${id}'],
+          parse: {
+            format: 'json',
+            root: '$',
+            map: { id: '$.id', status: '$.status' },
+            statusMap: { open: 'open', in_progress: 'in_progress', closed: 'closed' }
+          }
+        }
+      }
+    };
+    fs.writeFileSync(path.join(skillDir, 'adapter.yaml'), yaml.dump(manifest));
+    fs.writeFileSync(path.join(skillDir, 'SKILL.md'), `# ${adapterId}\n## Vocabulary\nstub\n`);
+  }
+
+  // The stub binary's own stdout for `show <id>` -- the full item object it was told to hold,
+  // and the exact shape `mapOutput` re-shapes with `map: { id, status }` into the mapped
+  // OBJECT printResult() receives as `result.data`.
+  const STUB_SHOW_ITEM = { id: 'wg-print-1', status: 'open', dependencies: [] };
+
+  function spawnRun(projectRoot, capability, extraArgv) {
+    return spawnSync('node', [CLI, 'run', capability].concat(extraArgv || []), {
+      cwd: projectRoot,
+      env: cleanSpawnEnv(),
+      encoding: 'utf8'
+    });
+  }
+
+  function mkPrintShapeProject() {
+    const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'toolchain-cli-print-shape-'));
+    const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'toolchain-cli-print-shape-bin-'));
+    const binPath = writeNoWorkGraphTrackerStub(binDir);
+    writeWorkGraphTrackerControl(binDir, [STUB_SHOW_ITEM]);
+    mkProjectConfig(projectRoot, { tracker: 'fixture-print-shape-tracker' });
+    mkPrintShapeTrackerAdapter(projectRoot, 'fixture-print-shape-tracker', binPath);
+    return { projectRoot, binDir, binPath };
+  }
+
+  test("capability WITH a parse block: run WITHOUT --json prints the mapped object as JSON, never '[object Object]'", () => {
+    const { projectRoot, binDir } = mkPrintShapeProject();
+    try {
+      const res = spawnRun(projectRoot, 'tracker.show', ['--arg', 'id=wg-print-1']);
+      expect(res.status).toBe(0);
+      expect(res.stdout).not.toContain('[object Object]');
+      // The task's required contract: the human-readable run output of an object-shaped
+      // result must itself be parseable JSON beginning with '{' or '['.
+      expect(res.stdout.trim().charAt(0)).toMatch(/[[{]/);
+      expect(JSON.parse(res.stdout)).toEqual({ id: 'wg-print-1', status: 'open' });
+      // Indented (multi-line) JSON, per the required 2-space-indent behaviour.
+      expect(res.stdout.split('\n').length).toBeGreaterThan(2);
+      expect(res.stdout.endsWith('\n')).toBe(true);
+    } finally {
+      fs.rmSync(projectRoot, { recursive: true, force: true });
+      fs.rmSync(binDir, { recursive: true, force: true });
+    }
+  });
+
+  test('capability WITHOUT a parse block: run WITHOUT --json still prints the tool raw stdout string verbatim (unchanged by the fix)', () => {
+    const { projectRoot, binDir, binPath } = mkPrintShapeProject();
+    try {
+      // The tool's own raw stdout, read straight from the stub binary, so this assertion is
+      // about "unchanged" rather than about this test's own expectations.
+      const rawToolStdout = execFileSync(binPath, ['list'], { encoding: 'utf8' });
+      const res = spawnRun(projectRoot, 'tracker.list');
+      expect(res.status).toBe(0);
+      expect(res.stdout).not.toContain('[object Object]');
+      expect(res.stdout).toBe(rawToolStdout + '\n');
+    } finally {
+      fs.rmSync(projectRoot, { recursive: true, force: true });
+      fs.rmSync(binDir, { recursive: true, force: true });
+    }
+  });
+
+  test('--json output is unchanged by the fix (single-line JSON envelope on stdout)', () => {
+    const { projectRoot, binDir } = mkPrintShapeProject();
+    try {
+      const res = spawnRun(projectRoot, 'tracker.show', ['--arg', 'id=wg-print-1', '--json']);
+      expect(res.status).toBe(0);
+      expect(res.stdout.endsWith('\n')).toBe(true);
+      expect(res.stdout.trimEnd().includes('\n')).toBe(false);
+      const parsed = JSON.parse(res.stdout);
+      expect(parsed.ok).toBe(true);
+      expect(parsed.data).toEqual({ id: 'wg-print-1', status: 'open' });
+    } finally {
+      fs.rmSync(projectRoot, { recursive: true, force: true });
+      fs.rmSync(binDir, { recursive: true, force: true });
+    }
+  });
+
+  describe('mutation-proof: the string/object branch in printResult()\'s run arm actually matters', () => {
+    test("reverting it to bare String(result.data) makes run WITHOUT --json print '[object Object]' again for a parse-block capability", async () => {
+      const mutantRoot = makeMutantToolchainRoot();
+      try {
+        // NOTE: this needle is the exact source expression of the `run` arm of
+        // printResult() in packages/development/lib/toolchain-cli.js. If that expression is
+        // reformatted, mutateAndRequire throws "needle not found" and this test fails loudly
+        // rather than silently passing.
+        const needle =
+          '(typeof result.data === \'string\' ? result.data : JSON.stringify(result.data, null, 2)) +';
+        const replacement = 'String(result.data) +';
+        const mutatedCli = mutateAndRequire(mutantRoot.cliPath, needle, replacement);
+
+        const { projectRoot, binDir } = mkPrintShapeProject();
+        try {
+          const { returned: code, stdout } = await captureStdoutAsync(() =>
+            mutatedCli.main(['run', 'tracker.show', '--arg', 'id=wg-print-1'], {
+              projectRoot,
+              env: { PATH: process.env.PATH }
+            })
+          );
+          // Pre-fix behaviour, which the real tests above disprove: exit 0 (the capability
+          // itself succeeded) but the only thing the operator sees is the unusable
+          // '[object Object]' the reporter saw from `run work-graph.plan`.
+          expect(code).toBe(0);
+          expect(stdout).toContain('[object Object]');
+          expect(() => JSON.parse(stdout)).toThrow();
+        } finally {
+          fs.rmSync(projectRoot, { recursive: true, force: true });
+          fs.rmSync(binDir, { recursive: true, force: true });
+        }
+      } finally {
+        mutantRoot.cleanup();
+      }
+    });
+
+    test("reverting it to JSON.stringify(result.data, null, 2) for EVERY result breaks the no-parse-block path (a raw stdout string gets double-encoded)", async () => {
+      const mutantRoot = makeMutantToolchainRoot();
+      try {
+        // NOTE: same source expression as above -- keep in sync with
+        // packages/development/lib/toolchain-cli.js printResult()'s `run` arm.
+        const needle =
+          "(typeof result.data === 'string' ? result.data : JSON.stringify(result.data, null, 2)) +";
+        const replacement = 'JSON.stringify(result.data, null, 2) +';
+        const mutatedCli = mutateAndRequire(mutantRoot.cliPath, needle, replacement);
+
+        const { projectRoot, binDir } = mkPrintShapeProject();
+        try {
+          const { returned: code, stdout } = await captureStdoutAsync(() =>
+            mutatedCli.main(['run', 'tracker.list'], { projectRoot, env: { PATH: process.env.PATH } })
+          );
+          expect(code).toBe(0);
+          // A raw stdout string would be printed as a JSON QUOTED STRING instead of verbatim
+          // text -- what `tracker.sync`/`tracker.list` callers today consume as raw text.
+          expect(stdout.trim().startsWith('[{')).toBe(false);
+        } finally {
+          fs.rmSync(projectRoot, { recursive: true, force: true });
+          fs.rmSync(binDir, { recursive: true, force: true });
         }
       } finally {
         mutantRoot.cleanup();

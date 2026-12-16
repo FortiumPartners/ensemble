@@ -2,6 +2,7 @@
 name: ensemble-inject-standards
 description: "Selectively inject relevant standards from standards/index.yml into agent context based on current task"
 disable-model-invocation: true
+model: "sonnet"
 metadata:
   version: "1.0.0"
   category: implementation

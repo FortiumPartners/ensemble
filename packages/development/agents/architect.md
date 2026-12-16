@@ -2,6 +2,7 @@
 name: "architect"
 description: "Design the technical approach for an implementation task; produce / validate the design before the builder starts; flag architectural drift during execution."
 tools: ["Read", "Write", "Edit", "Grep", "Glob", "Bash"]
+model: "sonnet"
 ---
 <!-- DO NOT EDIT - Generated from architect.yaml -->
 <!-- To modify this file, edit the YAML source and run: npm run generate -->

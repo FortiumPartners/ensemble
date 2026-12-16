@@ -1,6 +1,6 @@
 {
   "name": "@sunstone-partners/ensemble-agent-core",
-  "version": "0.1.2",
+  "version": "0.1.4",
   "description": "Shared, stage-agnostic run-index I/O primitives for the new-feature and fix-issue resumable workflows",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

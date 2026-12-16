@@ -32,6 +32,13 @@ __pycache__/
 # Foreman runtime artifacts
 .foreman/
 
+# packages/opencode compiles src/index.ts into lib/ next to the tracked, hand-written lib/skill-copier.js
+# (tsc: outDir ./lib). Ignore only the four compiler outputs, never the directory.
+packages/opencode/lib/index.js
+packages/opencode/lib/index.js.map
+packages/opencode/lib/index.d.ts
+packages/opencode/lib/index.d.ts.map
+
 # Beads local issue database — tracked in git when Dolt sync is unavailable
 # (no `dolt` CLI on this machine, no remote configured). The local JSONL
 # export from `br sync --flush-only` is the canonical accessible record.
@@ -43,6 +50,8 @@ __pycache__/
 CLAUDE.local.md
 .ensemble/runtime-log.jsonl
 .ensemble/*/active.lock
+# new-feature run records name the absolute project root of the machine that wrote them (#491)
+.ensemble/new-feature/
 .ensemble/state/
 
 # Untracked, resumable PR-review-cycle state reports (TRD-007/TRD-008):

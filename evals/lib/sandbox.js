@@ -42,6 +42,59 @@ function resolveWorkdir(env = process.env, repoRoot = REPO_ROOT) {
   return dir;
 }
 
+/**
+ * Gives the directories under `target` their owner write bit back, without following a symlink (one could point outside the tree).
+ * A run can leave a read-only tree behind on purpose: the engine's review step freezes its snapshot (`dr-xr-xr-x` directories), and
+ * entries cannot be unlinked from such a directory.
+ */
+function makeWritable(target) {
+  let st;
+  try { st = fs.lstatSync(target); } catch { return; }
+  if (!st.isDirectory()) return; // a file or a symlink: only a directory's mode decides whether its entries can be removed
+  try { fs.chmodSync(target, st.mode | 0o700); } catch { return; }
+  let names = [];
+  try { names = fs.readdirSync(target); } catch { /* unreadable: the removal reports it */ }
+  for (const name of names) makeWritable(path.join(target, name));
+}
+
+/**
+ * Removes `target` and everything under it, including a tree the run made read-only. Throws when it still cannot.
+ * Refuses a target that is not an absolute path two or more levels deep, or is the home directory: this deletes recursively, so a
+ * mistaken argument must never reach the filesystem root or the home directory.
+ * @param {string} target absolute path
+ */
+function removeTree(target) {
+  const resolved = path.resolve(String(target));
+  if (!path.isAbsolute(String(target)) || resolved.split(path.sep).filter(Boolean).length < 2 || resolved === path.resolve(os.homedir())) {
+    throw new Error(`refusing to remove ${resolved}: not a sandbox directory`);
+  }
+  const options = { recursive: true, force: true, maxRetries: 3, retryDelay: 50 };
+  try {
+    fs.rmSync(resolved, options);
+    return;
+  } catch (e) {
+    // a tree with read-only directories fails as ENOTEMPTY (or EACCES/EPERM); anything else is not ours to paper over
+    if (!['ENOTEMPTY', 'EACCES', 'EPERM'].includes(e.code)) throw e;
+  }
+  makeWritable(resolved);
+  fs.rmSync(resolved, options);
+}
+
+/**
+ * `removeTree` for a caller that has a result to keep: a directory that cannot be removed is reported through `warn` and left, never
+ * thrown. Called from a `finally`, a throw there would replace the return of a run that finished and discard its verdict.
+ * @returns {boolean} whether the tree is gone
+ */
+function removeTreeQuietly(target, warn = () => {}) {
+  try {
+    removeTree(target);
+    return true;
+  } catch (e) {
+    warn(`could not remove ${target} (${e.code || e.message}); it is left in place`);
+    return false;
+  }
+}
+
 function git(cwd, args) {
   const r = spawnSync('git', [...envlib.GIT_HARDEN, ...args], { cwd, encoding: 'utf8', env: envlib.gitEnv() });
   if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${r.stderr}`);
@@ -62,7 +115,7 @@ function createSandbox(scenarioDir, scenario = {}, { workdir = resolveWorkdir(),
   fs.mkdirSync(workdir, { recursive: true });
   const root = fs.mkdtempSync(path.join(workdir, 'ensemble-eval-'));
   const dir = path.join(root, 'project');
-  const cleanup = () => fs.rmSync(root, { recursive: true, force: true });
+  const cleanup = () => removeTree(root);
   try {
     fs.mkdirSync(dir);
     const fixture = path.join(scenarioDir, 'fixture');
@@ -135,5 +188,5 @@ function buildClaudeArgs(scenario, { repoRoot, model, maxUsd }) {
 }
 
 module.exports = {
-  createSandbox, resolveWorkdir, findClaude: claude.findClaude, buildClaudeArgs, summarizeTranscript: claude.summarizeTranscript, DEFAULT_WORKDIR,
+  createSandbox, removeTree, removeTreeQuietly, resolveWorkdir, findClaude: claude.findClaude, buildClaudeArgs, summarizeTranscript: claude.summarizeTranscript, DEFAULT_WORKDIR,
 };

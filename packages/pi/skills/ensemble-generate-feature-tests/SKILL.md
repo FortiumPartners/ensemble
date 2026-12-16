@@ -4,6 +4,7 @@ description: >-
   Generate Gherkin .feature files and a traceability manifest from a PRD's
   acceptance criteria
 disable-model-invocation: true
+model: haiku
 metadata:
   version: 1.0.0
   category: quality

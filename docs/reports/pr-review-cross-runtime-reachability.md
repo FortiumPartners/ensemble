@@ -61,21 +61,21 @@ everything the baseline carries, but carrying more is not a reduction.
 |---|---|---|---|
 | Claude (`packages/development`, `packages/git`, `packages/quality`) | `pr-review-cycle`, `pr-review-eval`, `pr-review-explainer`, `pr-review-sweep` | 24 | baseline |
 | Pi (`packages/pi`) | all four, generated copies | 24, vendored at `packages/pi/vendor/lib/` | **yes** |
-| Codex (`packages/codex/.codex`) | none | none vendored | **no — reduced** |
+| Codex (`packages/codex/.codex`) | all four, since #527 ships the shared skills | none vendored | **no — reduced (CLI)** |
 | OpenCode (generated `dist/opencode/.opencode`) | none | none vendored | **no — reduced** |
 
 ### Stated reduction (the AC's own escape hatch)
 
-**Codex and OpenCode are reduced.** Both generate the `fix-issue`,
+**Codex and OpenCode are reduced.** Codex now bundles the `pr-review-*` procedure skills (since #527) but, like OpenCode, vendors no `pr-review-cli.js`. Both generate the `fix-issue`,
 `implement-trd-beads` and `pr-merge` command artifacts, so a user on those
-runtimes still gets the entry points. Neither bundles the `pr-review-cycle`
-procedure skill, the other three `pr-review-*` skills, or a vendored
-`pr-review-cli.js`. The cause is in the generators, not in this TRD:
+runtimes still gets the entry points. Neither vendors `pr-review-cli.js`, and
+OpenCode bundles none of the `pr-review-*` skills (Codex does, at
+`.codex/skills/pr-review-cycle/` and its siblings). The cause is in the
+generators, not in this TRD:
 
-- `scripts/generate-codex/index.js` rewrites a **fixed framework list**
-  (`react`, `nestjs`, `rails`, `phoenix`, `blazor`, `dotnet`, `jest`,
-  `pytest`, `rspec`, `xunit`, `exunit`) into `.codex/skills/`. Procedure
-  skills are not in that list.
+- `scripts/generate-codex/index.js` used to ship framework and adapter skills
+  only; since #527 it also ships the shared `core` and `development` skills,
+  which includes the `pr-review-*` procedures. It still vendors no review CLI.
 - `scripts/generate-opencode` copies `packages/<pkg>/skills/<pkg>/SKILL.md`, the
   one skill a package names after itself. The multi-skill
   `packages/development/skills/<name>/SKILL.md` layout is not discovered.

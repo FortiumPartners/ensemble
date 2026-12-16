@@ -54,40 +54,345 @@ function validateFrontmatter() {
 }
 
 /**
+ * Files whose packages/full mirror is owned by a package other than
+ * development. Every entry must be a link to exactly that package's file.
+ *
+ * packages/full/lib/prd-cli.js is the product's CLI: it serves the development
+ * registry commands (list, status, migrate-frontmatter) and the feature
+ * pipeline commands (parse, generate-features, check-drift) behind one entry
+ * point. The bundle is a flat namespace, so two files cannot both be
+ * lib/prd-cli.js, and the shipped skills call both halves through that one
+ * path. The product copy carries the registry half (packages/product/lib/
+ * prd-registry.js) so the superset holds in the installed bundle too.
+ *
+ * The other entries are the product and e2e-testing libraries the shipped
+ * skills and the playwright-tester agent name.
+ */
+const FULL_LIB_MIRROR_OWNERS = new Map([
+  ['prd-cli.js', 'product'],
+  ['prd-registry.js', 'product'],
+  ['prd-feature-parser.js', 'product'],
+  ['feature-gen.js', 'product'],
+  ['drift.js', 'product'],
+  ['reqnroll-cli.js', 'product'],
+  ['reqnroll-gen.js', 'product'],
+  ['reqnroll-run.js', 'product'],
+  ['delegation-contract.js', 'e2e-testing'],
+  ['test-runner-mode.js', 'e2e-testing'],
+  ['grounded-marker-checker.js', 'e2e-testing'],
+  ['evidence-capture.js', 'e2e-testing'],
+  ['spec-writer.js', 'e2e-testing'],
+]);
+
+/**
+ * How shipped prose names a lib file: the plugin-root form the installed
+ * plugin resolves, and the repo form the source packages write. The owner
+ * package is captured so a missing bundle entry can be fixed with an exact
+ * `ln -sf` line instead of a guess.
+ */
+const BUNDLE_LIB_REFERENCE_RE =
+  /(?:\$\{CLAUDE_PLUGIN_ROOT\}\/lib|packages\/([a-z0-9-]+)\/lib)\/([A-Za-z0-9._/-]*)/g;
+
+/**
  * Ensure every packages/development/lib/*.js file has a corresponding
  * entry (symlink or real file) in packages/full/lib/. packages/full is
  * meant to mirror the underlying packages via symlinks; a silently
  * missing entry here means the bundled full plugin is missing code that
  * command YAML in packages/development relies on.
  *
- * @returns {string[]} One message per missing file
+ * The mirror target is checked too, not just the presence of an entry: an
+ * entry that points somewhere else is a bundle that ships different code than
+ * the package it claims to mirror, and the install dereferences the link
+ * without ever noticing.
+ *
+ * @param {string} packagesDir Packages root
+ * @returns {string[]} One message per missing or mis-targeted file
  */
-function validateFullLibMirror() {
+function validateFullLibMirror(packagesDir = PACKAGES_DIR) {
   const failures = [];
-  const devLibDir = path.join(PACKAGES_DIR, 'development', 'lib');
-  const fullLibDir = path.join(PACKAGES_DIR, 'full', 'lib');
+  const devLibDir = path.join(packagesDir, 'development', 'lib');
+  const fullLibDir = path.join(packagesDir, 'full', 'lib');
 
   if (!fs.existsSync(devLibDir) || !fs.existsSync(fullLibDir)) {
     return failures;
   }
 
   const devFiles = fs.readdirSync(devLibDir).filter(f => f.endsWith('.js'));
+  // Mirrors owned by another package are checked as strictly as the development ones:
+  // each must be a link to exactly that owner's file, so a link to an existing but
+  // wrong file cannot pass on mere presence.
+  const files = [...devFiles];
+  FULL_LIB_MIRROR_OWNERS.forEach((owner, file) => {
+    if (!files.includes(file) && fs.existsSync(path.join(packagesDir, owner, 'lib', file))) files.push(file);
+  });
   let checked = 0;
-  devFiles.forEach(file => {
+  files.forEach(file => {
     const fullPath = path.join(fullLibDir, file);
     // lstatSync so this correctly reports presence of symlinks even if
     // their target is missing (a broken symlink is still "present").
     if (!safeLstatExists(fullPath)) {
+      const owner = FULL_LIB_MIRROR_OWNERS.get(file) || 'development';
       failures.push(
-        `packages/full/lib/${file} is missing (present in packages/development/lib/) - add a symlink: ` +
-        `ln -sf ../../development/lib/${file} packages/full/lib/${file}`
+        `packages/full/lib/${file} is missing (present in packages/${owner}/lib/) - add a symlink: ` +
+        `ln -sf ../../${owner}/lib/${file} packages/full/lib/${file}`
       );
-    } else {
-      checked++;
+      return;
     }
+    const link = fs.lstatSync(fullPath);
+    if (!link.isSymbolicLink()) {
+      failures.push(
+        `packages/full/lib/${file} is a regular file, not a mirror - packages/full is a symlink farm, ` +
+        `so the bundle must point at the owning package: ` +
+        `ln -sf ../../${FULL_LIB_MIRROR_OWNERS.get(file) || 'development'}/lib/${file} packages/full/lib/${file}`
+      );
+      return;
+    }
+    const owner = FULL_LIB_MIRROR_OWNERS.get(file) || 'development';
+    const resolved = path.resolve(fullLibDir, fs.readlinkSync(fullPath));
+    const expectedDir = path.join(packagesDir, owner, 'lib');
+    if (path.dirname(resolved) !== expectedDir || path.basename(resolved) !== file) {
+      failures.push(
+        `packages/full/lib/${file} mirrors ${path.relative(packagesDir, resolved)}, not ` +
+        `packages/${owner}/lib/${file} - the installed bundle dereferences the link and would ship ` +
+        `the wrong code: ln -sf ../../${owner}/lib/${file} packages/full/lib/${file}`
+      );
+      return;
+    }
+    if (!fs.existsSync(resolved)) {
+      failures.push(
+        `packages/full/lib/${file} is a broken mirror - ${path.relative(PACKAGES_DIR, resolved)} does not exist`
+      );
+      return;
+    }
+    checked++;
   });
 
-  console.log(`  ✓ ${checked}/${devFiles.length} packages/development/lib/*.js file(s) mirrored in packages/full/lib/`);
+  console.log(`  ✓ ${checked}/${files.length} packages/*/lib/*.js file(s) mirrored in packages/full/lib/`);
+  return failures;
+}
+
+/**
+ * Collect every lib file the shipped skills, agents and commands name.
+ *
+ * The shipped prose is what a session actually runs: a skill that says
+ * `${CLAUDE_PLUGIN_ROOT}/lib/reqnroll-cli.js` is a promise about the
+ * installed plugin, and nothing in the repo checked it. The bundle is copied
+ * with its symlinks dereferenced and `npm install` is never run, so a name
+ * that is not mirrored into packages/full/lib/ is a file that does not exist
+ * in the install.
+ *
+ * @param {string} dir Directory to walk
+ * @param {Map<string, {isDirectory: boolean, owners: Set<string>, sources: Set<string>}>} references Collected references
+ * @param {Set<string>} seen Real paths already walked, so a mirror that points at itself ends the walk
+ * @returns {Map} The references map
+ */
+function collectBundleLibReferences(dir, references = new Map(), seen = new Set()) {
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return references;
+  }
+  for (const entry of entries) {
+    const entryPath = path.join(dir, entry.name);
+    let stat;
+    try {
+      // statSync, not lstatSync: a symlinked directory is part of the bundle
+      // and the install copies its contents in.
+      stat = fs.statSync(entryPath);
+    } catch {
+      continue; // a broken mirror is findDeSymlinkedMirrors' business
+    }
+    if (stat.isDirectory()) {
+      let real;
+      try {
+        real = fs.realpathSync(entryPath);
+      } catch {
+        real = entryPath;
+      }
+      if (seen.has(real)) continue;
+      seen.add(real);
+      collectBundleLibReferences(entryPath, references, seen);
+      continue;
+    }
+    if (!/\.(md|ya?ml|json)$/i.test(entry.name)) continue;
+    let source;
+    try {
+      source = fs.readFileSync(entryPath, 'utf8');
+    } catch {
+      continue;
+    }
+    for (const match of source.matchAll(BUNDLE_LIB_REFERENCE_RE)) {
+      const cleaned = match[2].replace(/[.,;:]+$/, '');
+      const isDirectory = cleaned.endsWith('/');
+      const relative = cleaned.replace(/\/+$/, '');
+      if (!relative) continue;
+      if (!references.has(relative)) {
+        references.set(relative, { isDirectory, owners: new Set(), sources: new Set() });
+      }
+      const record = references.get(relative);
+      record.isDirectory = record.isDirectory || isDirectory;
+      if (match[1]) record.owners.add(match[1]);
+      record.sources.add(path.relative(PACKAGES_DIR, entryPath));
+    }
+  }
+  return references;
+}
+
+/**
+ * Ensure every lib file named by a shipped skill, agent or command exists in
+ * packages/full/lib/.
+ *
+ * @param {string} packagesDir Packages root
+ * @returns {string[]} One message per missing bundle entry
+ */
+function validateFullLibReferences(packagesDir = PACKAGES_DIR) {
+  const failures = [];
+  const fullDir = path.join(packagesDir, 'full');
+  const fullLibDir = path.join(fullDir, 'lib');
+
+  if (!fs.existsSync(fullDir) || !fs.existsSync(fullLibDir)) {
+    return failures;
+  }
+
+  const references = new Map();
+  for (const shipped of ['skills', 'agents', 'commands']) {
+    collectBundleLibReferences(path.join(fullDir, shipped), references);
+  }
+
+  let checked = 0;
+  for (const relative of [...references.keys()].sort()) {
+    const record = references.get(relative);
+    const bundlePath = path.join(fullLibDir, relative);
+    let stat;
+    try {
+      stat = fs.statSync(bundlePath);
+    } catch {
+      stat = null;
+    }
+    if (!stat) {
+      const owner = [...record.owners][0];
+      const hint = owner
+        ? `ln -sf ../../${owner}/lib/${relative} packages/full/lib/${relative}`
+        : `ln -sf ../../<package>/lib/${relative} packages/full/lib/${relative}`;
+      failures.push(
+        `packages/full/lib/${relative} is missing but ${[...record.sources].sort().join(', ')} names it - ` +
+        `the installed bundle dereferences its symlinks and carries no sibling packages, so add a mirror: ${hint}`
+      );
+      continue;
+    }
+    if (record.isDirectory && !stat.isDirectory()) {
+      failures.push(
+        `packages/full/lib/${relative} is not a directory but ${[...record.sources].sort().join(', ')} ` +
+        `names it as one`
+      );
+      continue;
+    }
+    if (!record.isDirectory && !stat.isFile()) {
+      failures.push(
+        `packages/full/lib/${relative} is not a file but ${[...record.sources].sort().join(', ')} ` +
+        `names it as one`
+      );
+      continue;
+    }
+    checked++;
+  }
+
+  console.log(
+    `  ✓ ${checked}/${references.size} lib reference(s) in shipped skills, agents and commands ` +
+    `resolve inside packages/full/lib/`
+  );
+  return failures;
+}
+
+/**
+ * The `full` bundle ships the commands it must put on PATH inside an installed plugin.
+ *
+ * A command the bundle ships has to stay runnable after installation: the file must
+ * exist, carry the executable bit, start with a node shebang, and require nothing the
+ * bundle does not vendor (an installed plugin resolves `node_modules` from
+ * `packages/full/lib/node_modules` only, so a bare require of a package that is not
+ * vendored breaks there and nowhere else).
+ *
+ * `jira` is required by name: `packages/infrastructure/skills/adapter-tracker-jira/
+ * adapter.yaml` declares `binaries: [jira]` and both of its health checks
+ * (`jira --version`, `jira issues list --limit 1`) run that command, so an adapter
+ * whose command the bundle does not ship fails every tracker call with
+ * `MISSING_BINARY: jira`.
+ *
+ * `ensemble` is required by name for the same reason (TRD-2026-d571763f, TRD-004): the engine
+ * CLI is invoked as a bare `ensemble` command from an installed plugin, which has no npm
+ * install to fall back on.
+ *
+ * @param {string} fullDir packages/full directory
+ * @returns {string[]} Failure messages, empty when the bundle is well formed
+ */
+function validateBundleBinaries(fullDir = path.join(PACKAGES_DIR, 'full')) {
+  const failures = [];
+  const binDir = path.join(fullDir, 'bin');
+  const REQUIRED_COMMANDS = ['ensemble', 'jira'];
+
+  let entries;
+  try {
+    entries = fs.readdirSync(binDir, { withFileTypes: true });
+  } catch {
+    entries = [];
+  }
+  const commands = entries
+    .map(entry => entry.name)
+    .filter(name => !name.startsWith('.'));
+
+  for (const command of REQUIRED_COMMANDS) {
+    if (!commands.includes(command)) {
+      failures.push(
+        `packages/full/bin/${command} is missing - the bundle must ship the command its ` +
+        `toolchain adapters invoke (see packages/infrastructure/skills/adapter-tracker-jira/adapter.yaml)`
+      );
+    }
+  }
+
+  let checked = 0;
+  for (const command of commands) {
+    const file = path.join(binDir, command);
+    let stat;
+    try {
+      stat = fs.statSync(file);
+    } catch {
+      failures.push(`packages/full/bin/${command} cannot be read`);
+      continue;
+    }
+    if (!stat.isFile()) {
+      failures.push(`packages/full/bin/${command} is not a regular file`);
+      continue;
+    }
+    if ((stat.mode & 0o111) === 0) {
+      failures.push(
+        `packages/full/bin/${command} is not executable - commit it with mode 0755 ` +
+        `(chmod +x packages/full/bin/${command})`
+      );
+      continue;
+    }
+    const source = fs.readFileSync(file, 'utf8');
+    if (!source.startsWith('#!/usr/bin/env node')) {
+      failures.push(
+        `packages/full/bin/${command} has no '#!/usr/bin/env node' shebang - a bundled ` +
+        `command runs without a node loader`
+      );
+      continue;
+    }
+    for (const specifier of bareSpecifiers(source)) {
+      if (BUILTIN_MODULES.has(specifier)) continue;
+      failures.push(
+        `packages/full/bin/${command} requires '${specifier}' - the bundle ships no such ` +
+        `dependency, keep bundled commands on node builtins`
+      );
+    }
+    checked++;
+  }
+
+  console.log(
+    `  ✓ ${checked}/${commands.length} packages/full/bin/ command(s) executable and dependency-free`
+  );
   return failures;
 }
 
@@ -422,9 +727,9 @@ function validateBundleDataPaths(fullDir = path.join(PACKAGES_DIR, 'full')) {
  * missing dependencies would have failed `npm run validate` on a correct bundle, and
  * narrowing the scope silently to avoid it would have been the worse answer: the
  * skill-level count is printed on every run so the gap is visible rather than assumed
- * away. `glob`, required by skills/core/detect-stack/detect-stack.js, is in that
- * reported set and is deliberately not vendored -- nothing loads that skill at
- * command start, so no entry point dies on it.
+ * away. skills/core/detect-stack used to be the example: it required `glob`, which is
+ * not vendored. It matches files with its own glob.js now, so it names no package
+ * the bundle lacks.
  *
  * @returns {string[]} One message per missing package in the load-time graph
  */
@@ -679,7 +984,7 @@ function validateFullSkillsMirror() {
   let checked = 0;
   let total = 0;
   const packageDirs = fs.readdirSync(PACKAGES_DIR, { withFileTypes: true })
-    .filter(e => e.isDirectory() && e.name !== 'pi' && e.name !== 'full');
+    .filter(e => e.isDirectory() && e.name !== 'pi' && e.name !== 'full' && e.name !== 'skills');
 
   for (const pkgEntry of packageDirs) {
     const pkgName = pkgEntry.name;
@@ -728,7 +1033,7 @@ function validateFullCommandSkillsDirect(packagesDir = PACKAGES_DIR) {
 
   let checked = 0;
   for (const pkgEntry of fs.readdirSync(packagesDir, { withFileTypes: true })) {
-    if (!pkgEntry.isDirectory() || ['full', 'pi', 'codex', 'opencode'].includes(pkgEntry.name)) continue;
+    if (!pkgEntry.isDirectory() || ['full', 'pi', 'codex', 'opencode', 'skills'].includes(pkgEntry.name)) continue;
     const skillsDir = path.join(packagesDir, pkgEntry.name, 'skills');
     if (!fs.existsSync(skillsDir)) continue;
     for (const skillEntry of fs.readdirSync(skillsDir, { withFileTypes: true })) {
@@ -938,7 +1243,7 @@ function validateAdapterIdCategoryUniqueness(packagesDir = PACKAGES_DIR) {
   let checked = 0;
 
   for (const pkg of fs.readdirSync(packagesDir)) {
-    if (pkg === 'pi' || pkg === 'codex' || pkg === 'opencode' || pkg === 'full') continue;
+    if (pkg === 'pi' || pkg === 'codex' || pkg === 'opencode' || pkg === 'full' || pkg === 'skills') continue;
     const skillsDir = path.join(packagesDir, pkg, 'skills');
     if (!fs.existsSync(skillsDir)) continue;
     for (const entry of fs.readdirSync(skillsDir)) {
@@ -992,7 +1297,7 @@ function validateCapabilityInvocationDrift(packagesDir = PACKAGES_DIR) {
   const failures = [];
   let checked = 0;
   for (const pkg of fs.readdirSync(packagesDir)) {
-    if (pkg === 'pi' || pkg === 'codex' || pkg === 'opencode') continue;
+    if (pkg === 'pi' || pkg === 'codex' || pkg === 'opencode' || pkg === 'skills') continue;
     const dir = path.join(packagesDir, pkg, 'commands');
     if (!fs.existsSync(dir)) continue;
     for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.yaml'))) {
@@ -1144,7 +1449,7 @@ function main() {
   // Get all packages
   const packages = fs.readdirSync(PACKAGES_DIR).filter(name => {
     const stat = fs.statSync(path.join(PACKAGES_DIR, name));
-    return stat.isDirectory();
+    return stat.isDirectory() && name !== 'skills';
   });
 
   // Validate each package
@@ -1169,6 +1474,22 @@ function main() {
   console.log('\nValidating packages/full/lib/ mirrors packages/development/lib/...');
   const fullLibFailures = validateFullLibMirror();
   fullLibFailures.forEach(message => {
+    console.error(`✗ ${message}`);
+    errors++;
+  });
+
+  // ...and every lib file the shipped prose names must be inside the bundle
+  console.log('\nValidating lib references in shipped skills, agents and commands are bundled...');
+  const fullLibReferenceFailures = validateFullLibReferences();
+  fullLibReferenceFailures.forEach(message => {
+    console.error(`✗ ${message}`);
+    errors++;
+  });
+
+  // the commands the bundle puts on PATH inside an installed plugin
+  console.log('\nValidating packages/full/bin/ commands...');
+  const bundleBinaryFailures = validateBundleBinaries();
+  bundleBinaryFailures.forEach(message => {
     console.error(`✗ ${message}`);
     errors++;
   });
@@ -1320,6 +1641,9 @@ module.exports = {
   validateFullSkillsMirror,
   validateFullCommandSkillsDirect,
   validateFullLibMirror,
+  validateFullLibReferences,
+  collectBundleLibReferences,
+  validateBundleBinaries,
   validateFullBundleRequires,
   relativeSpecifiers,
   bundleRequireResolves,

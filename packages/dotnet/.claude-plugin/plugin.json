@@ -1,6 +1,6 @@
 {
   "name": "ensemble-dotnet",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": ".NET backend development agents and skills (ASP.NET Core, Wolverine, MartenDB, CQRS/Event Sourcing)",
   "author": {
     "name": "Sunstone Partners",
@@ -16,6 +16,8 @@
     "backend",
     "ensemble"
   ],
-  "agents": ["./agents/dotnet-backend-expert.md"],
+  "agents": [
+    "./agents/dotnet-backend-expert.md"
+  ],
   "skills": "./skills"
 }

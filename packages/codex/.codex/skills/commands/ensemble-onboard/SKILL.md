@@ -2,6 +2,7 @@
 name: ensemble-onboard
 description: "Onboard onto an existing (brownfield) codebase - architecture overview, exact build/test/lint commands, hotspots, optional debt backlog"
 disable-model-invocation: true
+model: "opus"
 metadata:
   version: "2.0.0"
   category: analysis
@@ -26,7 +27,7 @@ Build a verified mental model of an unfamiliar codebase and leave a durable, rev
 
 #### Step 1.1: Resolve toolchain-cli and preflight capabilities
 
-Resolve TOOLCHAIN_CLI (RELATIVE_PATH packages/development/lib/toolchain-cli.js) per the tool-path-resolution skill (skills/tool-path-resolution/SKILL.md). If it does not resolve print "ERROR: could not locate toolchain-cli" and HALT.
+Resolve TOOLCHAIN_CLI (RELATIVE_PATH packages/development/lib/toolchain-cli.js) per the tool-path-resolution skill (.codex/skills/tool-path-resolution/SKILL.md). If it does not resolve print "ERROR: could not locate toolchain-cli" and HALT.
 Run: node "$TOOLCHAIN_CLI" preflight --require tracker.create [add --non-interactive when FOREMAN_TASK_TITLE is set] --json; on a non-ok result print the error and HALT before any debt bead is offered. tracker.create is only invoked later, after explicit per-item user approval (Offer Debt Backlog).
 
 #### Step 1.2: Map the Repository

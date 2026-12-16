@@ -921,5 +921,6 @@ module.exports = {
 };
 
 if (require.main === module) {
-  main(process.argv.slice(2)).then((code) => process.exit(code));
+  // process.exit() would discard stdout still buffered in a pipe (cut at 64 KiB on macOS, #545); exitCode lets it drain.
+  main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
 }

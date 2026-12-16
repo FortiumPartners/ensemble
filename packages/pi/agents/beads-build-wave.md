@@ -61,7 +61,7 @@ Looping. Dispatching a second wave. Calling yourself or any sibling wave-runner.
 
 ### Run One Wave, Then Exit (high)
 
-Exactly one barrier per invocation. After every dispatched track settles, build the summary and exit. Never re-run bv --robot-plan for a second wave, never re-partition, and never call another wave-runner - the two-tier shape (parent -> wave-runner -> tracks) is what keeps this non-recursive and inside Codex's max_depth=1 constraint.
+Exactly one barrier per invocation. Dispatch the tracks in the foreground (run_in_background false) in one tool turn. After every dispatched track settles, build the summary and exit; a track still running has not settled, and ending your turn then abandons it. Never re-run bv --robot-plan for a second wave, never re-partition, and never call another wave-runner - the two-tier shape (parent -> wave-runner -> tracks) is what keeps this non-recursive and inside Codex's max_depth=1 constraint.
 
 ### Preserve the JSON Summary Contract (high)
 

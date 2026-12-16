@@ -36,3 +36,27 @@ paths = [
 regexes = [
   '''^abcdef(?:123456|0123456789)$''',
 ]
+
+# A deliberately absent dedupe key the PR 2 shippable-state test looks up to prove tracker.find-by-key returns no items
+# (the `{ key: '...' }` argument shape trips generic-api-key). Narrower than a path entry: the matched value must also be
+# this fixture string, so a real secret pasted into the test is still reported.
+[[allowlists]]
+description = "Fixture dedupe key in the kata PR 2 shippable-state test"
+condition = "AND"
+paths = [
+  '''^packages/development/tests/kata-pr2-shippable\.test\.js$''',
+]
+regexes = [
+  '''^PR2-NO-SUCH-KEY$''',
+]
+
+# The generated skills bundle manifest records a SHA-256 content hash per installed file, keyed by the file's path.
+# generic-api-key trips on a few of them because the path contains words like "auth". This is a whole-file entry: in
+# gitleaks 8.30.1 a path match on a top-level allowlist skips the file even with `condition = "AND"`, so a regex here
+# would not narrow it. The file is generated and `npm run generate:skills:check` fails if it is hand-edited, so nothing
+# can be pasted into it unnoticed.
+[[allowlists]]
+description = "Generated skills bundle manifest: SHA-256 content hashes keyed by file path"
+paths = [
+  '''^packages/skills/manifest\.json$''',
+]

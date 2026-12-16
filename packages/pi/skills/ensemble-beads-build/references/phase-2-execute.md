@@ -5,17 +5,16 @@
 
 Two-tier non-recursive dispatch loop (v1.2.0). Each iteration dispatches
 ONE wave-runner subagent via Task() and reads back a JSON summary. The
-loop body is mechanical: count + dispatch + read summary + decide.
-The wave-runner runs work-graph.ready/work-graph.plan and concurrent
+wave-runner runs work-graph.ready/work-graph.plan and concurrent
 Task() track dispatch; this parent does NOT call those capabilities for
 scheduling or Task(tech-lead-orchestrator) directly.
-Cross-platform: every runtime exposes Task(subagent_type, prompt). The
-depth-1 subagent respects Codex's max_depth=1 constraint.
+Every runtime exposes Task(subagent_type, prompt); the depth-1 subagent
+respects Codex's max_depth=1 constraint.
 
 - Call node "$TOOLCHAIN_CLI" confirm-status tracker.comment before this phase's first write outside the local working tree. If data.confirmed==false, data.required==true and INTERACTIVE=true: ask via ask (id=tracker_confirm, options=Yes/Abort); Abort HALTs; Yes calls node "$TOOLCHAIN_CLI" confirm-record tracker.comment. Under NON_INTERACTIVE_ARGS never prompt.
 - Run: node "$TOOLCHAIN_CLI" run tracker.sync (optional; skip on {ok:false}).
 - Step 1 (initial state read): run node "$TOOLCHAIN_CLI" run tracker.list (issue list per Preflight step 4's tracker.list note). REMAINING_SCOPED_COUNT = count of status=="open" entries filtered by LABEL when set, else by EPIC_SLUG in .title. IN_PROGRESS_SCOPED_COUNT = same with status=="in_progress". If both are 0: print "=== Execution completed: no remaining scoped work ===" and proceed to Quality Gate.
-- Step 2 (loop body, single tool turn): in a single tool turn, dispatch Task(subagent_type=<resolved-from-AGENT_ALIAS_MAP-beads-build-wave>, prompt=<wave_payload>) where wave_payload = { ROOT_EPIC_ID, EPIC_SLUG, LABEL, MAX_PARALLEL, TRD_MODE, TRD_PATH, STRATEGY, TEAM_ROLES, wave_number }. Resolve the namespaced identifier through AGENT_ALIAS_MAP (built by implement-trd-tasks.yaml Preflight step 12, or for standalone invocations by scanning packages/*/agents/*.yaml plus ~/.omp/plugins/node_modules/@*/*/agents/*.md). Never pass a bare "beads-build-wave" string.
+- Step 2 (loop body, single tool turn): in a single tool turn, dispatch Task(subagent_type=<resolved-from-AGENT_ALIAS_MAP-beads-build-wave>, prompt=<wave_payload>, run_in_background=false), never ending your turn before it returns where wave_payload = { ROOT_EPIC_ID, EPIC_SLUG, LABEL, MAX_PARALLEL, TRD_MODE, TRD_PATH, STRATEGY, TEAM_ROLES, wave_number }. Resolve the namespaced identifier through AGENT_ALIAS_MAP (built by implement-trd-tasks.yaml Preflight step 12, or for standalone invocations by scanning packages/*/agents/*.yaml plus ~/.omp/plugins/node_modules/@*/*/agents/*.md). Never pass a bare "beads-build-wave" string.
 - Step 3 (read summary): the subagent emits ONE JSON summary line at the end of stdout. Parse SUMMARY_JSON = { wave_number, tracks_dispatched, tracks_succeeded, tracks_failed, beads_closed_this_wave, remaining_scoped_count, in_progress_scoped_count, terminal_state, elapsed_seconds, next_action_hint }.
 - Step 4 (decide, then continue or exit):
 - - If SUMMARY_JSON.terminal_state == "complete": print "=== Execution completed: <beads_closed_this_wave> beads closed in final wave ===". Break the loop and proceed to Quality Gate.
@@ -41,5 +40,5 @@ Handle toolchain-cli capability-call failures during execution
 
 - After any toolchain-cli run call: if the envelope is {ok:false} AND prior toolchain-cli calls in this session succeeded -> possible adapter failure
 - Print error message with the capability that failed and its error.code/error.message (and the failure-<runId>.json path the runner writes on failure after side effects)
-- Print: check the resolved tracker adapter's health (node "$TOOLCHAIN_CLI" preflight --require tracker.show --json) and .beads/ directory integrity
+- Print: check the resolved tracker adapter's health (node "$TOOLCHAIN_CLI" preflight --require tracker.show --json) and beads-only .beads/ integrity
 - PAUSE for user decision (resume with /ensemble-beads-build <ROOT_EPIC_ID> after issue resolved)
