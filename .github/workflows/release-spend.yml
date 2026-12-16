@@ -10,6 +10,15 @@ on:
         required: false
         default: evals/results/release-spend.json
         type: string
+      adopt_current_as_baseline_for_evals_tree:
+        description: >-
+          One-shot for the first gated release. When the previous release has no usable baseline AND the evals tree
+          equals this value, the current report becomes the baseline instead of re-measuring the previous release (whose
+          packages run on a costlier model and do not fit the cap). It stops applying by itself: once a release carries
+          its own baseline, or evals/ changes, nothing matches and the normal historical bootstrap runs.
+        required: false
+        default: ''
+        type: string
       source_run_id:
         required: false
         type: string
@@ -107,6 +116,21 @@ jobs:
               echo "needs_bootstrap=true" >> "$GITHUB_OUTPUT"
             fi
           fi
+      - name: Decide whether the current report is adopted as the first baseline
+        id: adopt
+        if: inputs.run_paid_eval
+        env:
+          NEEDS_BOOTSTRAP: ${{ steps.baseline_compat.outputs.needs_bootstrap }}
+          PREVIOUS_TAG: ${{ steps.baseline.outputs.previous_tag }}
+          ADOPT_FOR_TREE: ${{ inputs.adopt_current_as_baseline_for_evals_tree }}
+          EVALS_TREE: ${{ steps.eval-identity.outputs.evals_tree }}
+        run: |
+          adopt=false
+          if [ -n "$ADOPT_FOR_TREE" ] && [ "$ADOPT_FOR_TREE" = "$EVALS_TREE" ] && [ -n "$PREVIOUS_TAG" ] && [ "$NEEDS_BOOTSTRAP" = "true" ]; then
+            adopt=true
+            echo "::notice::First gated release: the previous release ($PREVIOUS_TAG) has no usable baseline. This run's report is adopted as the baseline; no historical loop runs and no spend comparison is made against $PREVIOUS_TAG."
+          fi
+          echo "adopt=$adopt" >> "$GITHUB_OUTPUT"
       - name: Install pinned Claude Code CLI
         if: inputs.run_paid_eval
         run: npm install --global @anthropic-ai/claude-code@2.1.332
@@ -133,7 +157,7 @@ jobs:
           EVAL_SCENARIOS: act-local-ci,detect-stack,ensemble-analyze-complexity,ensemble-beads-build,ensemble-beads-build-wave,ensemble-create-prd,ensemble-create-trd,ensemble-fix-issue,ensemble-implement-bead,ensemble-implement-trd-tasks,ensemble-new-feature,ensemble-pr-merge,ensemble-refine-prd,ensemble-refine-trd,jira,pr-review-cycle,reqnroll,tool-path-resolution
           EVAL_MAX_USD: ${{ inputs.max_usd }}
           EVAL_BOOTSTRAP_MAX_USD: ${{ inputs.bootstrap_max_usd }}
-          NEEDS_BOOTSTRAP: ${{ steps.baseline.outputs.previous_tag != '' && steps.baseline_compat.outputs.needs_bootstrap == 'true' }}
+          NEEDS_BOOTSTRAP: ${{ steps.baseline.outputs.previous_tag != '' && steps.baseline_compat.outputs.needs_bootstrap == 'true' && steps.adopt.outputs.adopt != 'true' }}
           # Measured cost of ONE loop of the fixed set (the main-branch measurement, 18 evals, both arms,
           # 3 repeats). Keep it next to the list above: change them together.
           PER_LOOP_USD: 18
@@ -152,6 +176,7 @@ jobs:
           test "$required" -le "$cap" || { echo "Release eval estimate ($required USD) exceeds the cap ($cap USD); refusing to start." >&2; exit 2; }
           echo "effective_cap=$cap" >> "$GITHUB_OUTPUT"
       - name: Run approved paid eval loop
+        id: paid
         if: inputs.run_paid_eval
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -175,7 +200,7 @@ jobs:
           node evals/run.js --runtime claude --model claude-sonnet-5-5 --repeats 3 --scenarios "$EVAL_SCENARIOS" --max-usd "$EVAL_MAX_USD" --allow-env CLAUDE_CODE_OAUTH_TOKEN || { rc=$?; test "$rc" -eq 1 || exit "$rc"; echo 'Some evals failed their checks (exit 1); building the spend report anyway.' >&2; }
           node scripts/release-spend-report.js --results-dir evals/results --output "$CURRENT_REPORT" --release-version "$RELEASE_VERSION" --source-commit "$SOURCE_COMMIT" --packages-tree "$PACKAGES_TREE" --evals-tree "$EVALS_TREE" --eval-config "$EVAL_CONFIG"
       - name: Bootstrap missing previous release baseline
-        if: ${{ inputs.run_paid_eval && steps.baseline.outputs.previous_tag != '' && steps.baseline_compat.outputs.needs_bootstrap == 'true' }}
+        if: ${{ inputs.run_paid_eval && steps.baseline.outputs.previous_tag != '' && steps.baseline_compat.outputs.needs_bootstrap == 'true' && steps.adopt.outputs.adopt != 'true' }}
         env:
           PREVIOUS_TAG: ${{ steps.baseline.outputs.previous_tag }}
           EVAL_MAX_USD: ${{ steps.precheck.outputs.effective_cap }}
@@ -198,7 +223,7 @@ jobs:
           previous_packages_tree=$(git rev-parse "$PREVIOUS_TAG^{commit}:packages")
           node scripts/release-spend-report.js --results-dir release-spend-baseline-results --output release-spend-baseline/release-spend.json --release-version "$PREVIOUS_TAG" --source-commit "$PREVIOUS_TAG" --packages-tree "$previous_packages_tree" --evals-tree "$EVALS_TREE" --eval-config "$EVAL_CONFIG"
       - name: Bootstrap first release baseline
-        if: ${{ inputs.run_paid_eval && steps.baseline.outputs.previous_tag == '' }}
+        if: ${{ inputs.run_paid_eval && (steps.baseline.outputs.previous_tag == '' || steps.adopt.outputs.adopt == 'true') }}
         env:
           CURRENT_REPORT: ${{ inputs.current_report }}
         run: mkdir -p release-spend-baseline && cp "$CURRENT_REPORT" release-spend-baseline/release-spend.json
@@ -207,6 +232,7 @@ jobs:
         if: always()
         env:
           CURRENT_REPORT: ${{ inputs.current_report }}
+          ADOPTED: ${{ steps.adopt.outputs.adopt }}
         run: |
           set +e
           if [ ! -f release-spend-baseline/release-spend.json ]; then
@@ -214,7 +240,7 @@ jobs:
             exit 2
           fi
           args=(--baseline release-spend-baseline/release-spend.json --current "$CURRENT_REPORT" --expected-packages-tree "${{ steps.eval-identity.outputs.packages_tree }}")
-          if [ -n "${{ steps.baseline.outputs.previous_packages_tree }}" ]; then
+          if [ -n "${{ steps.baseline.outputs.previous_packages_tree }}" ] && [ "$ADOPTED" != "true" ]; then
             args+=(--expected-baseline-packages-tree "${{ steps.baseline.outputs.previous_packages_tree }}")
           fi
           node scripts/release-spend-gate.js "${args[@]}"
@@ -222,7 +248,7 @@ jobs:
           set -e
           if [ "$code" -ne 0 ] && [ "$code" -ne 10 ]; then exit "$code"; fi
       - name: Save reusable eval cache
-        if: ${{ always() && inputs.run_paid_eval && steps.compare.outcome != 'failure' }}
+        if: ${{ always() && inputs.run_paid_eval && steps.paid.outcome == 'success' }}
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: evals/cache

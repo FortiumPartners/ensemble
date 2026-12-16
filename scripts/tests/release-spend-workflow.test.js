@@ -98,3 +98,63 @@ test('the precheck runs before the first paid step', () => {
   const index = name => steps.findIndex(s => s.name === name);
   expect(index('Precheck fixed release eval set')).toBeLessThan(index('Run approved paid eval loop'));
 });
+
+describe('adopting the current report as the first baseline', () => {
+  // The historical loop re-measures the previous release's packages. For the first gated release that loop did not fit
+  // the cap (it spent all of $23.85 and covered 15 of 18 evals), so the baseline comparison was refused. Adoption is a
+  // one-shot keyed to the evals tree, and it must not outlive that situation.
+  const { spawnSync } = require('child_process');
+  const os = require('os');
+  const adopt = byName('Decide whether the current report is adopted as the first baseline');
+  const TREE = '829023a04a645e22bc710380a615748ff6aa1294';
+
+  function decide(env) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adopt-'));
+    try {
+      const out = path.join(dir, 'out');
+      fs.writeFileSync(out, '');
+      const result = spawnSync('bash', ['-e', '-c', adopt.run], { env: { PATH: process.env.PATH, GITHUB_OUTPUT: out, ...env }, encoding: 'utf8' });
+      return { status: result.status, adopt: /adopt=(\w+)/.exec(fs.readFileSync(out, 'utf8'))[1], stdout: result.stdout };
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+  const base = { NEEDS_BOOTSTRAP: 'true', PREVIOUS_TAG: 'v10.0.0', ADOPT_FOR_TREE: TREE, EVALS_TREE: TREE };
+
+  test('adopts only when the previous release has no usable baseline AND the evals tree is the one named', () => {
+    expect(decide(base)).toMatchObject({ status: 0, adopt: 'true' });
+    expect(decide(base).stdout).toContain('adopted as the baseline');
+    for (const change of [
+      { ADOPT_FOR_TREE: '' },                       // not configured
+      { EVALS_TREE: 'a'.repeat(40) },               // evals/ changed since: the one-shot has expired
+      { NEEDS_BOOTSTRAP: 'false' },                 // the previous release carries a usable baseline: compare against it
+      { NEEDS_BOOTSTRAP: '' },
+      { PREVIOUS_TAG: '' },                         // no previous release at all: the existing first-release path
+    ]) expect(decide({ ...base, ...change })).toMatchObject({ status: 0, adopt: 'false' });
+  });
+
+  test('when adopted: one loop only, no historical loop, the current report is the baseline, and the previous tree is not expected', () => {
+    const guard = "steps.adopt.outputs.adopt != 'true'";
+    expect(byName('Precheck fixed release eval set').env.NEEDS_BOOTSTRAP).toContain(guard);
+    expect(byName('Bootstrap missing previous release baseline').if).toContain(guard);
+    expect(byName('Bootstrap first release baseline').if).toContain("steps.adopt.outputs.adopt == 'true'");
+    expect(byName('Bootstrap first release baseline').run).toContain('cp "$CURRENT_REPORT" release-spend-baseline/release-spend.json');
+    const compare = byName('Compare supplied report');
+    expect(compare.env.ADOPTED).toBe('${{ steps.adopt.outputs.adopt }}');
+    expect(compare.run).toMatch(/previous_packages_tree \}\}" \] && \[ "\$ADOPTED" != "true" \]/);
+    const index = name => steps.findIndex(s => s.name === name);
+    expect(index('Decide whether the current report is adopted as the first baseline')).toBeLessThan(index('Precheck fixed release eval set'));
+  });
+
+  test('the gate passes the evals tree it applies to', () => {
+    const gate = yaml.load(fs.readFileSync(path.join(path.dirname(file), 'release-gate.yml'), 'utf8'));
+    expect(gate.jobs['release-spend'].with.adopt_current_as_baseline_for_evals_tree).toMatch(/^[0-9a-f]{40}$/);
+    expect(workflow.on.workflow_call.inputs.adopt_current_as_baseline_for_evals_tree.default).toBe('');
+  });
+});
+
+test('a paid loop that succeeded is cached even when a later step fails', () => {
+  // Two gate runs spent about $34 and lost it all because the cache was saved only if the comparison succeeded.
+  expect(byName('Run approved paid eval loop').id).toBe('paid');
+  const save = steps.find(s => s.uses && s.uses.includes('actions/cache/save'));
+  expect(save.if).toContain("steps.paid.outcome == 'success'");
+  expect(save.if).not.toContain('steps.compare');
+});

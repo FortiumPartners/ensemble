@@ -41,6 +41,10 @@ jobs:
     with:
       run_paid_eval: true
       max_usd: 30
+      # First gated release only (v10.0.0 -> 10.1.21): the previous release's packages cost too much to re-measure inside the
+      # cap, so this run's report becomes the baseline. Self-limiting: it matches only this evals tree while the previous
+      # release has no usable baseline, and a later release carries its own.
+      adopt_current_as_baseline_for_evals_tree: 829023a04a645e22bc710380a615748ff6aa1294
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
