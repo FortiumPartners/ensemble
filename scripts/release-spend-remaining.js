@@ -30,13 +30,16 @@ function finite(value, name) {
 
 /**
  * @param {string} resultsDir the directory the first loop wrote its harness result files to
- * @param {{cap: number, report: object, model?: string, runtime?: string}} expected
+ * @param {{cap: number, report: object, reportPath?: string, model?: string, runtime?: string}} expected
+ *   `reportPath` is where the current report was written. The workflow's default puts it INSIDE the results directory
+ *   (evals/results/release-spend.json), so it must not be read as a harness result file: it has no cap and is not spend.
  * @returns {{spent: number, remaining: number, files: number}}
  */
-function remaining(resultsDir, { cap, report, model, runtime }) {
+function remaining(resultsDir, { cap, report, reportPath, model, runtime }) {
   if (typeof cap !== 'number' || !Number.isFinite(cap) || cap <= 0) fail('the cap must be a positive finite number');
+  const reportFile = reportPath ? path.resolve(reportPath) : null;
   let names;
-  try { names = fs.readdirSync(resultsDir).filter((entry) => entry.endsWith('.json')).sort(); } catch { fail(`cannot read the first loop's results directory ${resultsDir}`); }
+  try { names = fs.readdirSync(resultsDir).filter((entry) => entry.endsWith('.json') && path.resolve(resultsDir, entry) !== reportFile).sort(); } catch { fail(`cannot read the first loop's results directory ${resultsDir}`); }
   if (!names.length) fail(`no first-loop result files in ${resultsDir}: refusing to guess what was spent`);
   const reportRecords = Number.isInteger(report && report.recordCount) ? report.recordCount : fail('the current report has no recordCount');
   const reportCost = finite(report.totalCostUsd, 'the current report totalCostUsd');
@@ -81,7 +84,7 @@ function main(argv = process.argv.slice(2)) {
   const cap = Number(options.cap);
   let report;
   try { report = JSON.parse(fs.readFileSync(options.report, 'utf8')); } catch { throw new Error(`cannot read the current report ${options.report}`); }
-  const result = remaining(options['results-dir'], { cap, report, model: options.model, runtime: options.runtime });
+  const result = remaining(options['results-dir'], { cap, report, reportPath: options.report, model: options.model, runtime: options.runtime });
   console.log(result.remaining.toFixed(2));
 }
 

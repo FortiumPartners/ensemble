@@ -42,6 +42,21 @@ function loopOne(file = resultFile()) {
 }
 
 describe('the budgeting script', () => {
+  test('the report written INTO the results directory (the workflow default) is not read as spend', () => {
+    // The third live gate run died here: evals/results/release-spend.json sits next to the harness result, has no cap, and
+    // was read as a stale result ("written under cap undefined"), so the historical loop never started.
+    const { dir, results, report } = loopOne();
+    const inside = path.join(results, 'release-spend.json');
+    fs.copyFileSync(path.join(dir, 'report.json'), inside);
+    expect(() => remaining(results, { cap: 40, report, model: MODEL, runtime: 'claude' })).toThrow(/cap undefined/);
+    expect(remaining(results, { cap: 40, report, reportPath: inside, model: MODEL, runtime: 'claude' })).toMatchObject({ spent: 23.5, remaining: 16.5, files: 1 });
+    // a relative spelling of the same path is the same file; another JSON file in the directory is still read
+    const rel = path.relative(process.cwd(), inside);
+    expect(remaining(results, { cap: 40, report, reportPath: rel, model: MODEL, runtime: 'claude' }).files).toBe(1);
+    fs.writeFileSync(path.join(results, 'stray.json'), JSON.stringify({ totalCostUsd: 1 }));
+    expect(() => remaining(results, { cap: 40, report, reportPath: inside, model: MODEL, runtime: 'claude' })).toThrow(/stale or foreign/);
+  });
+
   test('the remainder is the cap minus the SUITE total: baseline-arm and judge spend count, the report alone does not', () => {
     const { results, report } = loopOne();
     expect(report.totalCostUsd).toBe(18); // with-skill arm only: the old path would have left 40 - 18 = 22
@@ -140,11 +155,15 @@ process.exitCode = Number(process.env.FAKE_RUN_EXIT || 0);
     fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(fx.dir, 'node_modules'));
     fs.mkdirSync(path.join(fx.dir, 'runner-temp'));
     fs.mkdirSync(path.join(fx.dir, 'release-spend-baseline')); // made by an earlier step of the workflow
+    // The report sits where the workflow really writes it: the `current_report` input's default, inside the results directory.
+    const reportPath = workflow.on.workflow_call.inputs.current_report.default;
+    fs.mkdirSync(path.dirname(path.join(fx.dir, reportPath)), { recursive: true });
+    fs.copyFileSync(path.join(fx.dir, 'report.json'), path.join(fx.dir, reportPath));
     if (mutate) mutate(fx);
     const env = {
       PATH: `${bin}${path.delimiter}${process.env.PATH}`,
       HOME: fx.dir, GITHUB_WORKSPACE: fx.dir, RUNNER_TEMP: path.join(fx.dir, 'runner-temp'),
-      PREVIOUS_TAG: 'v1.0.0', EVAL_MAX_USD: cap, CURRENT_REPORT: 'report.json', EVAL_CONFIG: 'cfg', PACKAGES_TREE: 'p', EVALS_TREE: 'e',
+      PREVIOUS_TAG: 'v1.0.0', EVAL_MAX_USD: cap, CURRENT_REPORT: reportPath, EVAL_CONFIG: 'cfg', PACKAGES_TREE: 'p', EVALS_TREE: 'e',
       EVAL_SCENARIOS: 'eval-1', CLAUDE_CODE_OAUTH_TOKEN: 'not-a-real-token', FAKE_RUN_EXIT: String(runExit),
     };
     const result = spawnSync('bash', ['-e', '-c', step.run], { cwd: fx.dir, env, encoding: 'utf8' });
