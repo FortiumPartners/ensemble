@@ -454,7 +454,7 @@
     },
     {
       "name": "ensemble-opencode",
-      "version": "5.4.2",
+      "version": "5.4.3",
       "source": "./packages/opencode",
       "description": "OpenCode runtime support - translates ensemble artifacts to OpenCode-compatible formats",
       "category": "core",
