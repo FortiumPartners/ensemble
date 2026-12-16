@@ -106,7 +106,7 @@ describe('adopting the current report as the first baseline', () => {
   const { spawnSync } = require('child_process');
   const os = require('os');
   const adopt = byName('Decide whether the current report is adopted as the first baseline');
-  const TREE = '829023a04a645e22bc710380a615748ff6aa1294';
+  const TREE = 'cb8f34ab983b0e7251db5155a22700ea640f460c';
 
   function decide(env) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adopt-'));
