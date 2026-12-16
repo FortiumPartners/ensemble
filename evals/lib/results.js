@@ -292,6 +292,7 @@ function buildResult(run, ctx) {
       return { ...handle, requestedModel: ctx.replay.model || null, settings: ctx.replay.settings || null, ...(command && { command }) };
     })(),
     ...(run.cached && { cached: true }),
+    ...(run.cached && typeof run.reusedCostUsd === 'number' && { reusedCostUsd: run.reusedCostUsd }),
   };
   return validateResult(rec, `run ${run.evalId} ${run.arm} #${run.run}`);
 }

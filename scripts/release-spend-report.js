@@ -44,7 +44,8 @@ function build(resultsDir, metadata = {}) {
       evalIds.add(run.evalId);
       if (!run || typeof run.model !== 'string' || !run.model || run.costUsd === null || run.costUsd === undefined) throw new Error(`${name} contains a record without model or measured cost`);
       if (run.outcome === 'incomplete' || run.outcome === 'timed_out') throw new Error(`${name} contains an incomplete eval record`);
-      const cost = finite(run.costUsd, `${name} costUsd`);
+      // A run reused from the cache is charged $0 to the suite but keeps what the original run measured.
+      const cost = finite(run.cached && typeof run.reusedCostUsd === 'number' ? run.reusedCostUsd : run.costUsd, `${name} costUsd`);
       const usageModels = run.modelUsage && typeof run.modelUsage === 'object' ? Object.entries(run.modelUsage) : [[run.model, { costUSD: cost, inputTokens: run.inputTokens, outputTokens: run.outputTokens, cacheCreationInputTokens: run.cacheCreationInputTokens, cacheReadInputTokens: run.cacheReadInputTokens }]];
       for (const [model, usage] of usageModels) addUsage(modelUsage, model, usage, usageModels.length === 1 ? cost : 0);
       judgeCostUsd += finite(run.judgeCostUsd || 0, `${name} judgeCostUsd`);
