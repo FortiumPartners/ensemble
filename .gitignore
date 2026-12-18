@@ -29,6 +29,11 @@ __pycache__/
 .todos/
 .claude/worktrees/
 
+# Worktrees: this repo keeps them as SIBLINGS of the checkout (AGENTS.md), so an
+# in-project .worktrees/ is never the intended layout here. Ignored so nothing is
+# committed into one by accident.
+.worktrees/
+
 # Foreman runtime artifacts
 .foreman/
 
