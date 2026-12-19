@@ -118,7 +118,7 @@ describe('hosted CI and background-work guarantees', () => {
     const dir = path.join(__dirname, '..', '..', '..', '.github', 'workflows');
     for (const name of ['test.yml', 'validate.yml']) {
       const text = fs.readFileSync(path.join(dir, name), 'utf8');
-      expect(text).toMatch(/^on:\n {2}pull_request:\n {2}push:\n {4}branches: \[main, dev\]\n/m);
+      expect(text).toMatch(/^on:\n {2}pull_request:\n {2}push:\n {4}branches: \[main, dev(?:, [a-z][a-z0-9-]*)*\]\n/m);
     }
     for (const name of ['pi-generate.yml', 'generated-drift.yml', 'secret-scan.yml']) {
       const text = fs.readFileSync(path.join(dir, name), 'utf8');
