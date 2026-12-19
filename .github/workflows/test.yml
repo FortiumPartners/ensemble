@@ -3,7 +3,7 @@ name: Test Plugins
 on:
   pull_request:
   push:
-    branches: [main, dev]
+    branches: [main, dev, live]
 
 concurrency:
   group: test-${{ github.ref }}
