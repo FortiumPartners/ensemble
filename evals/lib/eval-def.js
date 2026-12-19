@@ -40,8 +40,10 @@ function readDefinitionFile(file, what) {
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const SKILLS_DIR = path.join(__dirname, '../skills');
-// Generated or aggregate packages hold copies or symlinks of skills; the source package is the one evaluated.
-const NON_SOURCE_PACKAGES = new Set(['full', 'pi', 'codex', 'opencode']);
+// Generated or aggregate packages hold copies or symlinks of skills; the source package is the one evaluated. `skills` is the
+// runtime-neutral bundle (#504): it copies every skill, so left out of this set each skill is "shipped twice" and a skill whose
+// package name sorts after `skills` (`xunit`) is loaded from the bundle instead of its own package.
+const NON_SOURCE_PACKAGES = new Set(['full', 'pi', 'codex', 'opencode', 'skills']);
 // Validated and documented, but not yet acted on by the runner (none now: `runtimes` acts since PR 4).
 const UNACTED_FIELDS = [];
 // `explicit-both`: the command prefixes the prompt in BOTH arms (the command lives in a package both arms load, see `sharedPackages`).

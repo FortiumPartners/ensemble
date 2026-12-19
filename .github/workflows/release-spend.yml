@@ -1,0 +1,278 @@
+name: Release Spend Comparison
+
+on:
+  workflow_call:
+    inputs:
+      run_paid_eval:
+        required: true
+        type: boolean
+      current_report:
+        required: false
+        default: evals/results/release-spend.json
+        type: string
+      adopt_current_as_baseline_for_evals_tree:
+        description: >-
+          One-shot for the first gated release. When the previous release has no usable baseline AND the evals tree
+          equals this value, the current report becomes the baseline instead of re-measuring the previous release (whose
+          packages run on a costlier model and do not fit the cap). It stops applying by itself: once a release carries
+          its own baseline, or evals/ changes, nothing matches and the normal historical bootstrap runs.
+        required: false
+        default: ''
+        type: string
+      source_run_id:
+        required: false
+        type: string
+      max_usd:
+        required: false
+        default: 30
+        type: number
+      bootstrap_max_usd:
+        required: false
+        default: 40
+        type: number
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    outputs:
+      approval_required: ${{ steps.compare.outputs.approval_required }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+      - name: Resolve eval identity
+        id: eval-identity
+        run: |
+          echo "evals_tree=$(git rev-parse HEAD:evals)" >> "$GITHUB_OUTPUT"
+          echo "packages_tree=$(git rev-parse HEAD:packages)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+      - name: Verify protected approval environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          reviewers=$(gh api "repos/$REPOSITORY/environments/release-spend-approval" --jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length')
+          test "$reviewers" -ge 1 || { echo 'release-spend-approval must have at least one required reviewer before any paid evaluation.' >&2; exit 1; }
+      - name: Restore reusable eval cache
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: evals/cache
+          key: release-evals-${{ steps.eval-identity.outputs.evals_tree }}
+      - name: Download release-PR spend report
+        if: ${{ !inputs.run_paid_eval }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-spend-report
+          path: evals/results
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+      - name: Download release-PR measured baseline
+        if: ${{ !inputs.run_paid_eval }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-spend-baseline
+          path: release-spend-baseline
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+      - name: Resolve previous release baseline asset
+        id: baseline
+        if: ${{ inputs.run_paid_eval }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT_TAG: ${{ github.ref_name }}
+        run: |
+          previous_tag=$(git tag --merged "$GITHUB_SHA" --sort=-v:refname --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | grep -Fxv "$CURRENT_TAG" | head -n 1 || true)
+          if [ -n "$previous_tag" ]; then
+            mkdir -p release-spend-baseline
+            gh release download "$previous_tag" --pattern release-spend.json --dir release-spend-baseline || rm -f release-spend-baseline/release-spend.json
+            echo "previous_packages_tree=$(git rev-parse "$previous_tag^{commit}:packages")" >> "$GITHUB_OUTPUT"
+          fi
+          echo "previous_tag=$previous_tag" >> "$GITHUB_OUTPUT"
+      - name: Check previous baseline compatibility
+        id: baseline_compat
+        if: ${{ inputs.run_paid_eval && steps.baseline.outputs.previous_tag != '' }}
+        env:
+          BASELINE_REPORT: release-spend-baseline/release-spend.json
+          EVALS_TREE: ${{ steps.eval-identity.outputs.evals_tree }}
+          EVAL_CONFIG: release-eval-fixed18-claude-sonnet-5-5-repeats-3
+        run: |
+          if [ ! -f "$BASELINE_REPORT" ]; then
+            echo "needs_bootstrap=true" >> "$GITHUB_OUTPUT"
+          else
+            baseline_identity=$(node -e "const r=require('./$BASELINE_REPORT'); console.log([r.provenance?.evalsTree || '', r.provenance?.evalConfig || ''].join('|'))")
+            if [ "$baseline_identity" = "$EVALS_TREE|$EVAL_CONFIG" ]; then
+              echo "needs_bootstrap=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "needs_bootstrap=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      - name: Decide whether the current report is adopted as the first baseline
+        id: adopt
+        if: inputs.run_paid_eval
+        env:
+          NEEDS_BOOTSTRAP: ${{ steps.baseline_compat.outputs.needs_bootstrap }}
+          PREVIOUS_TAG: ${{ steps.baseline.outputs.previous_tag }}
+          ADOPT_FOR_TREE: ${{ inputs.adopt_current_as_baseline_for_evals_tree }}
+          EVALS_TREE: ${{ steps.eval-identity.outputs.evals_tree }}
+        run: |
+          adopt=false
+          if [ -n "$ADOPT_FOR_TREE" ] && [ "$ADOPT_FOR_TREE" = "$EVALS_TREE" ] && [ -n "$PREVIOUS_TAG" ] && [ "$NEEDS_BOOTSTRAP" = "true" ]; then
+            adopt=true
+            echo "::notice::First gated release: the previous release ($PREVIOUS_TAG) has no usable baseline. This run's report is adopted as the baseline; no historical loop runs and no spend comparison is made against $PREVIOUS_TAG."
+          fi
+          echo "adopt=$adopt" >> "$GITHUB_OUTPUT"
+      - name: Install pinned Claude Code CLI
+        if: inputs.run_paid_eval
+        run: npm install --global @anthropic-ai/claude-code@2.1.332
+      - name: Install pinned beads CLI (br)
+        if: inputs.run_paid_eval
+        # Evals whose fixture runs `br init` fail in setup on a bare runner ("br was not found on the safe PATH"), costing
+        # nothing and leaving that eval incomplete. Pin the release and its SHA-256 here, in source, so a changed or
+        # replaced asset fails the step before the OAuth token is ever exposed. No secrets are in this step's environment.
+        env:
+          BR_VERSION: 0.6.0
+          BR_SHA256: f6f9a1663bae31e94d2dcfec62163f15b17f822711c486e860183a654784829b
+        run: |
+          dir="$RUNNER_TEMP/br-$BR_VERSION"
+          mkdir -p "$dir/bin"
+          curl -fsSL --retry 3 -o "$dir/br.tar.gz" "https://github.com/Dicklesworthstone/beads_rust/releases/download/v${BR_VERSION}/br-${BR_VERSION}-linux_amd64.tar.gz"
+          echo "${BR_SHA256}  $dir/br.tar.gz" | sha256sum -c -
+          tar -xzf "$dir/br.tar.gz" -C "$dir/bin" br
+          "$dir/bin/br" --version | grep -F "$BR_VERSION"
+          echo "$dir/bin" >> "$GITHUB_PATH"
+      - name: Precheck fixed release eval set
+        id: precheck
+        if: inputs.run_paid_eval
+        env:
+          EVAL_SCENARIOS: act-local-ci,detect-stack,ensemble-analyze-complexity,ensemble-beads-build,ensemble-beads-build-wave,ensemble-create-prd,ensemble-create-trd,ensemble-fix-issue,ensemble-implement-bead,ensemble-implement-trd-tasks,ensemble-new-feature,ensemble-pr-merge,ensemble-refine-prd,ensemble-refine-trd,jira,pr-review-cycle,reqnroll,tool-path-resolution
+          EVAL_MAX_USD: ${{ inputs.max_usd }}
+          EVAL_BOOTSTRAP_MAX_USD: ${{ inputs.bootstrap_max_usd }}
+          NEEDS_BOOTSTRAP: ${{ steps.baseline.outputs.previous_tag != '' && steps.baseline_compat.outputs.needs_bootstrap == 'true' && steps.adopt.outputs.adopt != 'true' }}
+          # Measured cost of ONE loop of the fixed set (the main-branch measurement, 18 evals, both arms,
+          # 3 repeats). Keep it next to the list above: change them together.
+          PER_LOOP_USD: 18
+        run: |
+          dry_run=$(node evals/run.js --runtime claude --model claude-sonnet-5-5 --repeats 3 --scenarios "$EVAL_SCENARIOS" --dry-run)
+          echo "$dry_run"
+          echo "$dry_run" | grep -q '^18 eval(s):' || { echo 'Release eval precheck did not resolve exactly 18 evals.' >&2; exit 2; }
+          for eval_id in ${EVAL_SCENARIOS//,/ }; do
+            echo "$dry_run" | grep -q "skill: $eval_id]" || { echo "Release eval precheck missing $eval_id." >&2; exit 2; }
+          done
+          # One loop for the new version, plus one historical loop when the previous release's baseline must
+          # be re-measured. Refuse BEFORE any paid call if that cannot fit the cap that applies.
+          if [ "$NEEDS_BOOTSTRAP" = "true" ]; then loops=2; cap="${EVAL_BOOTSTRAP_MAX_USD:-40}"; else loops=1; cap="${EVAL_MAX_USD:-30}"; fi
+          required=$((PER_LOOP_USD * loops))
+          echo "Release eval estimate: $required USD ($loops loop(s) x $PER_LOOP_USD USD); cap $cap USD."
+          test "$required" -le "$cap" || { echo "Release eval estimate ($required USD) exceeds the cap ($cap USD); refusing to start." >&2; exit 2; }
+          echo "effective_cap=$cap" >> "$GITHUB_OUTPUT"
+      - name: Run approved paid eval loop
+        id: paid
+        if: inputs.run_paid_eval
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CURRENT_REPORT: ${{ inputs.current_report }}
+          EVAL_MAX_USD: ${{ steps.precheck.outputs.effective_cap }}
+          RELEASE_VERSION: ${{ github.ref_name }}
+          SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVAL_CONFIG: release-eval-fixed18-claude-sonnet-5-5-repeats-3
+          PACKAGES_TREE: ${{ steps.eval-identity.outputs.packages_tree }}
+          EVALS_TREE: ${{ steps.eval-identity.outputs.evals_tree }}
+          EVAL_SCENARIOS: act-local-ci,detect-stack,ensemble-analyze-complexity,ensemble-beads-build,ensemble-beads-build-wave,ensemble-create-prd,ensemble-create-trd,ensemble-fix-issue,ensemble-implement-bead,ensemble-implement-trd-tasks,ensemble-new-feature,ensemble-pr-merge,ensemble-refine-prd,ensemble-refine-trd,jira,pr-review-cycle,reqnroll,tool-path-resolution
+        run: |
+          test -n "$CLAUDE_CODE_OAUTH_TOKEN"
+          # EVALS_CLAUDE_BIN is read as a file path (existsSync), not looked up on PATH, so a bare `claude` is
+          # reported as "not found on PATH". Resolve the installed CLI to an absolute path first.
+          EVALS_CLAUDE_BIN="$(command -v claude)" || { echo 'claude CLI is not on PATH after the pinned install.' >&2; exit 2; }
+          export EVALS_CLAUDE_BIN
+          # Exit 1 means some eval failed its checks, which is ordinary data for a spend measurement (a failing eval still
+          # spent money). Aborting here threw away a whole paid loop. Every other non-zero code (2 rejected definition or store
+          # error, 3 no CLI, 4 undetermined run) still fails the step, and the report builder below refuses incomplete runs.
+          node evals/run.js --runtime claude --model claude-sonnet-5-5 --repeats 3 --scenarios "$EVAL_SCENARIOS" --max-usd "$EVAL_MAX_USD" --allow-env CLAUDE_CODE_OAUTH_TOKEN || { rc=$?; test "$rc" -eq 1 || exit "$rc"; echo 'Some evals failed their checks (exit 1); building the spend report anyway.' >&2; }
+          node scripts/release-spend-report.js --results-dir evals/results --output "$CURRENT_REPORT" --release-version "$RELEASE_VERSION" --source-commit "$SOURCE_COMMIT" --packages-tree "$PACKAGES_TREE" --evals-tree "$EVALS_TREE" --eval-config "$EVAL_CONFIG"
+      - name: Bootstrap missing previous release baseline
+        if: ${{ inputs.run_paid_eval && steps.baseline.outputs.previous_tag != '' && steps.baseline_compat.outputs.needs_bootstrap == 'true' && steps.adopt.outputs.adopt != 'true' }}
+        env:
+          PREVIOUS_TAG: ${{ steps.baseline.outputs.previous_tag }}
+          EVAL_MAX_USD: ${{ steps.precheck.outputs.effective_cap }}
+          CURRENT_REPORT: ${{ inputs.current_report }}
+          EVAL_CONFIG: release-eval-fixed18-claude-sonnet-5-5-repeats-3
+          PACKAGES_TREE: ${{ steps.eval-identity.outputs.packages_tree }}
+          EVALS_TREE: ${{ steps.eval-identity.outputs.evals_tree }}
+          EVAL_SCENARIOS: act-local-ci,detect-stack,ensemble-analyze-complexity,ensemble-beads-build,ensemble-beads-build-wave,ensemble-create-prd,ensemble-create-trd,ensemble-fix-issue,ensemble-implement-bead,ensemble-implement-trd-tasks,ensemble-new-feature,ensemble-pr-merge,ensemble-refine-prd,ensemble-refine-trd,jira,pr-review-cycle,reqnroll,tool-path-resolution
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          scratch="$RUNNER_TEMP/release-spend-$PREVIOUS_TAG"
+          mkdir -p "$scratch"
+          git archive "$PREVIOUS_TAG" packages | tar -x -C "$scratch"
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$scratch/node_modules"
+          mkdir -p release-spend-baseline-results
+          # What loop 1 actually spent is the harness's suite total (both arms, judges included), not the report's with-skill-only
+          # figure. The script refuses unusable evidence or an exhausted cap, so loop 2 is never started on a guess.
+          remaining=$(node scripts/release-spend-remaining.js --results-dir evals/results --cap "$EVAL_MAX_USD" --report "$CURRENT_REPORT" --model claude-sonnet-5-5 --runtime claude) || { echo 'Combined release spend cap exhausted or the first loop spend is unreadable; refusing the historical bootstrap.' >&2; exit 2; }
+          EVALS_REPO_ROOT="$scratch" EVALS_RESULTS_DIR="$GITHUB_WORKSPACE/release-spend-baseline-results" EVALS_CACHE_DIR="$GITHUB_WORKSPACE/evals/cache" node evals/run.js --runtime claude --model claude-sonnet-5-5 --repeats 3 --scenarios "$EVAL_SCENARIOS" --max-usd "$remaining" --allow-env CLAUDE_CODE_OAUTH_TOKEN || { rc=$?; test "$rc" -eq 1 || exit "$rc"; echo 'Some baseline evals failed their checks (exit 1); building the baseline report anyway.' >&2; }
+          previous_packages_tree=$(git rev-parse "$PREVIOUS_TAG^{commit}:packages")
+          node scripts/release-spend-report.js --results-dir release-spend-baseline-results --output release-spend-baseline/release-spend.json --release-version "$PREVIOUS_TAG" --source-commit "$PREVIOUS_TAG" --packages-tree "$previous_packages_tree" --evals-tree "$EVALS_TREE" --eval-config "$EVAL_CONFIG"
+      - name: Bootstrap first release baseline
+        if: ${{ inputs.run_paid_eval && (steps.baseline.outputs.previous_tag == '' || steps.adopt.outputs.adopt == 'true') }}
+        env:
+          CURRENT_REPORT: ${{ inputs.current_report }}
+        run: mkdir -p release-spend-baseline && cp "$CURRENT_REPORT" release-spend-baseline/release-spend.json
+      - name: Compare supplied report
+        id: compare
+        if: always()
+        env:
+          CURRENT_REPORT: ${{ inputs.current_report }}
+          ADOPTED: ${{ steps.adopt.outputs.adopt }}
+        run: |
+          set +e
+          if [ ! -f release-spend-baseline/release-spend.json ]; then
+            echo 'No measured baseline artifact was supplied; refusing an unkeyed spend comparison.' >&2
+            exit 2
+          fi
+          args=(--baseline release-spend-baseline/release-spend.json --current "$CURRENT_REPORT" --expected-packages-tree "${{ steps.eval-identity.outputs.packages_tree }}")
+          if [ -n "${{ steps.baseline.outputs.previous_packages_tree }}" ] && [ "$ADOPTED" != "true" ]; then
+            args+=(--expected-baseline-packages-tree "${{ steps.baseline.outputs.previous_packages_tree }}")
+          fi
+          node scripts/release-spend-gate.js "${args[@]}"
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ] && [ "$code" -ne 10 ]; then exit "$code"; fi
+      - name: Save reusable eval cache
+        if: ${{ always() && inputs.run_paid_eval && steps.paid.outcome == 'success' }}
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: evals/cache
+          key: release-evals-${{ steps.eval-identity.outputs.evals_tree }}
+        env:
+          CURRENT_REPORT: ${{ inputs.current_report }}
+      - name: Publish report
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: release-spend-report
+          path: ${{ inputs.current_report }}
+      - name: Publish measured baseline
+        if: ${{ always() && inputs.run_paid_eval }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: release-spend-baseline
+          path: release-spend-baseline/release-spend.json
+          if-no-files-found: error
+
+  manual-release-approval:
+    needs: compare
+    if: always() && needs.compare.outputs.approval_required == 'true'
+    runs-on: ubuntu-latest
+    environment: release-spend-approval
+    steps:
+      - run: echo "Release spend increased beyond the justified noise threshold; manual approval was granted."

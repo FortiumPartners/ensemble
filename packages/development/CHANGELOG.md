@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Ensemble engine lifecycle: validated model handoffs, local review, PR creation, builder delegation and deterministic plan/next commands. The thin implementation skill follows returned actions and continuations.
+- Engine guide documents the conversion rubric, status/exit protocol, handoffs, extension points and supported legacy CLIs.
+
+### Changed
+
+- Release ensemble-development 7.3.0; direct legacy CLI output and exit codes remain unchanged.
+
 ### Fixed
 
 - `adapter-tracker-beads` `tracker.show` maps a bead that `br` prints without `labels` or `description` (`labels` defaults to `[]`, `description` is omitted) instead of failing with `BAD_OUTPUT`, which halted `beads-build-wave` preflight on such beads (br-3jddz).

@@ -932,7 +932,7 @@ describe('mutation-restore proof: reviewer Findings 1 and 4 actually discriminat
   test('bypassing buildChildEnv filtering lets an undeclared parent secret reach the child env', () => {
     const mutantRoot = makeMutantToolchainRoot();
     try {
-      const needle = 'function buildChildEnv(adapterEnvNames, parentEnv, callerEnvOverride) {';
+      const needle = 'function buildChildEnv(adapterEnvNames, parentEnv, callerEnvOverride, platform = process.platform) {';
       const replacement = `${needle}\n  return { ...parentEnv };`;
       const mutatedRunner = mutateAndRequire(mutantRoot.runnerPath, needle, replacement);
 

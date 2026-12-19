@@ -17,7 +17,7 @@ Parse epic-id or slug pattern (positional or --epic), --max-parallel (or free-te
 
 Resolve toolchain-cli, preflight the command's required capabilities, and detect epic-id vs slug-pattern mode via tracker.show
 
-- Resolve TOOLCHAIN_CLI (RELATIVE_PATH packages/development/lib/toolchain-cli.js) with the tool-path-resolution skill (skills/tool-path-resolution/SKILL.md). If it does not resolve print "ERROR: could not locate toolchain-cli" and HALT.
+- Resolve TOOLCHAIN_CLI (RELATIVE_PATH packages/development/lib/toolchain-cli.js) with the tool-path-resolution skill (.codex/skills/tool-path-resolution/SKILL.md). If it does not resolve print "ERROR: could not locate toolchain-cli" and HALT.
 - Detect AskUserQuestion availability: INTERACTIVE=true if available, else false (covers --foreman callers too). Set NON_INTERACTIVE_ARGS=--non-interactive when INTERACTIVE=false, else empty; append it to every toolchain-cli call below; never prompt when it is set.
 - Run: node "$TOOLCHAIN_CLI" preflight --require tracker.show --require tracker.list --require tracker.comment --require tracker.close --require work-graph.ready --require workflow.status --require workflow.remote-url --require workflow.commit $NON_INTERACTIVE_ARGS --json; parse PREFLIGHT_RESULT. {ok:false} -> print error.message and HALT before any bead is read or changed. {ok:true} -> RUN_ID=PREFLIGHT_RESULT.runId; pass --run-id "$RUN_ID" on every later toolchain-cli call. tracker.sync is optional (not preflighted; skips on {ok:false}).
 - Every later node "$TOOLCHAIN_CLI" run, confirm-status and confirm-record call carries --run-id "$RUN_ID" $NON_INTERACTIVE_ARGS --json even where not spelled out.
@@ -29,7 +29,7 @@ Resolve toolchain-cli, preflight the command's required capabilities, and detect
 
 Verify git-town is installed and the working directory is clean; resolve branching strategy and PR backend via resolve-sdlc
 
-- Resolve VALIDATE_GIT_TOWN_SH (RELATIVE_PATH packages/git/skills/git-town/scripts/validate-git-town.sh) and TRD_CLI (RELATIVE_PATH packages/development/lib/trd-cli.js) with the tool-path-resolution skill (skills/tool-path-resolution/SKILL.md). If a path does not resolve print "ERROR: could not locate <tool>" and HALT.
+- Resolve VALIDATE_GIT_TOWN_SH (RELATIVE_PATH packages/git/skills/git-town/scripts/validate-git-town.sh) and TRD_CLI (RELATIVE_PATH packages/development/lib/trd-cli.js) with the tool-path-resolution skill (.codex/skills/tool-path-resolution/SKILL.md). If a path does not resolve print "ERROR: could not locate <tool>" and HALT.
 - Run: bash "$VALIDATE_GIT_TOWN_SH"; capture its exit code as GIT_TOWN_EXIT_CODE (0-4). Exit codes 3 (version mismatch) and 4 (not a git repo) are unaffected by this feature — HALT on those exactly as before. Exit codes 0 (ok), 1 (not installed), and 2 (not configured) no longer HALT here — they are passed to resolve-sdlc below.
 - INTERACTIVE was already detected in Preflight step 2; reuse it here (no re-detection).
 - Run: node "$TOOLCHAIN_CLI" run workflow.remote-url --arg remote=origin and set REMOTE_URL=data.url; if the call is not ok or REMOTE_URL is empty (no origin configured), set REMOTE_URL to the literal string 'none' — resolve-sdlc requires a non-empty --remote-url, and any non-URL string is treated as 'no unsupported host detected'.
@@ -41,7 +41,7 @@ Verify git-town is installed and the working directory is clean; resolve branchi
 - Set BRANCHING_STRATEGY=RESOLVE_SDLC_RESULT.branchingStrategy.strategy. Both BRANCHING_STRATEGY and PR_BACKEND are re-resolved fresh on every invocation, including resumed epics, and are read by later Preflight/Execute/Quality-Gate/Completion steps in this file — never cached across sessions.
 - If RESOLVE_SDLC_RESULT.consolidatedMessage is non-null: print it. If it is null (the pure-default case — git-town configured and remote is GitHub): print nothing new at all, matching today's exact output for existing git-town+GitHub users.
 - This command never creates or switches branches (the caller or user owns that), so it issues no branching-tool command under any BRANCHING_STRATEGY.
-- Run: node "$TOOLCHAIN_CLI" run workflow.status and capture its changed-path list (data.files) minus every beads-only .beads/ path as WORKTREE_STATUS. Do NOT decide on it here: the clean-tree gate runs in Epic Discovery (Preflight step 4), because a dirty tree is only a fault on a fresh run, not a resume. .beads/ is tracker-owned state (see docs/guides/beads-tracked-export.md).
+- Run: node "$TOOLCHAIN_CLI" run workflow.status and capture its changed-path list (data.files) minus beads-only .beads/ paths and untracked (`??`) docs/PRD/, docs/TRD/ entries as WORKTREE_STATUS. Do NOT decide on it here: the clean-tree gate runs in Epic Discovery (Preflight step 4), because a dirty tree is only a fault on a fresh run, not a resume. .beads/ is tracker-owned state (see docs/guides/beads-tracked-export.md).
 
 #### Step 1.4: Epic Discovery
 
@@ -82,11 +82,11 @@ Validate TRD file and build traceability map when TRD_MODE is enabled
 
 When TRD_MODE=true and first invocation, check TRD freshness before execution begins.
 Skip when TRD_MODE=false or when resuming an existing epic.
-Algorithm defined in packages/development/skills/staleness-gate/SKILL.md.
+Algorithm defined in .codex/skills/staleness-gate/SKILL.md.
 
 - If TRD_MODE=false: skip this step entirely. Print "Staleness check: skipped (no --trd flag)" and continue to step 7.
 - If TRD_MODE=true AND ROOT_EPIC_ID was found in Preflight step 4 (Epic Discovery) — IS_RESUME=true: skip this step. Print "Staleness check: skipped (resume detected)" and continue to step 7.
-- If TRD_MODE=true AND no ROOT_EPIC_ID found in step 4 (first invocation): execute the TRD Staleness Gate per packages/development/skills/staleness-gate/SKILL.md using TRD_PATH from Preflight step 1 and IS_RESUME=false.
+- If TRD_MODE=true AND no ROOT_EPIC_ID found in step 4 (first invocation): execute the TRD Staleness Gate per .codex/skills/staleness-gate/SKILL.md using TRD_PATH from Preflight step 1 and IS_RESUME=false.
 - On HALT from skill: do not proceed. Implementation stops.
 - On RETURN from skill: continue to step 7 (Strategy Detection).
 

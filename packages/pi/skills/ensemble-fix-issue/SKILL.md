@@ -1,6 +1,7 @@
 ---
 name: ensemble-fix-issue
 description: Lightweight workflow for bug fixes and small issues
+model: sonnet
 metadata:
   version: 1.5.0
   category: implementation

@@ -27,6 +27,27 @@ on:
     branches: [main]
 
 jobs:
+  release-spend:
+    if: >-
+      github.head_ref == 'dev' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    # A called workflow can hold no more token permission than its caller grants, and the repository default
+    # is read-only (no `actions` scope). release-spend.yml asks for `actions: read` (to read the previous
+    # release's report), so without this the whole run fails at startup with no job.
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/release-spend.yml
+    with:
+      run_paid_eval: true
+      max_usd: 30
+      # First gated release only (v10.0.0 -> 10.1.21): the previous release's packages cost too much to re-measure inside the
+      # cap, so this run's report becomes the baseline. Self-limiting: it matches only this evals tree while the previous
+      # release has no usable baseline, and a later release carries its own.
+      adopt_current_as_baseline_for_evals_tree: cb8f34ab983b0e7251db5155a22700ea640f460c
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
   # main is a release channel, so it may only ever advance from the
   # integration branch. Without this a feature branch can PR straight at main
   # -- which is easy to do by accident now that main is GitHub's default base
@@ -61,9 +82,10 @@ jobs:
           exit 1
 
   release-gate:
+    needs: [source-branch, release-spend]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
         with:
           # validate-release-bump.js diffs HEAD against the base branch, so
           # the full history has to be present. With the default shallow
@@ -71,7 +93,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6.5.0
         with:
           node-version: '24'
 

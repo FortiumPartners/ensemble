@@ -59,6 +59,10 @@ describe('claude argv', () => {
     expect(() => parseArgs(['--bogus'])).toThrow();
     expect(() => parseArgs(['--max-usd', '0'])).toThrow();
   });
+
+  test('parseArgs accepts a fixed comma-separated eval set', () => {
+    expect(parseArgs(['--scenarios', 'one,two']).scenarios).toEqual(['one', 'two']);
+  });
 });
 
 describe('runner with a stub claude on PATH', () => {

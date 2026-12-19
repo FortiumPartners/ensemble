@@ -6,6 +6,7 @@
 'use strict';
 
 const { yamlScalar } = require('./yaml-scalar');
+const { resolveModelAlias } = require('./model-tier');
 const { isSkillBacked, resolveSkillFile } = require('./skill-backed-command');
 
 // NOTE: model: tier aliases in source YAML (high/medium/low) are emitted as
@@ -109,11 +110,7 @@ function generateCommandFrontmatter(data) {
   // first-party ID would 400 on Bedrock (model id is an inference-profile ARN).
   // Non-tier values pass through unchanged for explicit overrides.
   if (meta.model) {
-    const TIER_TO_ALIAS = { high: 'opus', medium: 'sonnet', low: 'haiku' };
-    const emitted = Object.prototype.hasOwnProperty.call(TIER_TO_ALIAS, meta.model)
-      ? TIER_TO_ALIAS[meta.model]
-      : meta.model;
-    lines.push(`model: ${yamlScalar(emitted)}`);
+    lines.push(`model: ${yamlScalar(resolveModelAlias(meta.model))}`);
   }
 
   lines.push('---');

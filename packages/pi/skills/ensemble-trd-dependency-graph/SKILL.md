@@ -4,6 +4,7 @@ description: >-
   Build a dependency graph across TRDs and report likely-duplicate work
   (overlapping target files)
 disable-model-invocation: true
+model: haiku
 metadata:
   version: 1.0.0
   category: analysis

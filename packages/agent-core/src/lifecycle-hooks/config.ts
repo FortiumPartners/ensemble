@@ -14,6 +14,11 @@
  *   commands:
  *     ensemble:create-prd: { start: [audit], end: [review, audit] }
  *
+ * Bead events are opted into with an optional top-level `events` mapping:
+ *
+ *   events:
+ *     bead.finished: [audit]
+ *
  * The event selection is the `start` / `end` lists on a command, so a
  * command entry that selects neither is rejected as having no event
  * selection (AC-007-1).
@@ -23,6 +28,8 @@ import * as fs from "fs";
 import * as path from "path";
 import * as yaml from "js-yaml";
 import {
+  BEAD_EVENT_NAMES,
+  BeadEventName,
   DEFAULT_PROMPT_TIMEOUT_MS,
   DEFAULT_SHELL_TIMEOUT_MS,
   CommandSelection,
@@ -217,6 +224,54 @@ function validateSelection(
   return errors.length > before ? undefined : selection;
 }
 
+/**
+ * Validate the `events:` section: bead event name -> handler names. Unknown
+ * names are refused with the list of valid ones, and a `block` handler is
+ * refused because bead events are observational.
+ */
+function validateEvents(
+  raw: unknown,
+  handlers: Record<string, Handler | undefined>,
+  errors: ConfigError[],
+): Partial<Record<BeadEventName, string[]>> {
+  const events: Partial<Record<BeadEventName, string[]>> = {};
+  if (!isRecord(raw)) {
+    errors.push({ path: "events", message: `"events" must be a mapping of bead event name to a list of handler names` });
+    return events;
+  }
+  for (const [name, list] of Object.entries(raw)) {
+    const at = `events.${name}`;
+    if (!(BEAD_EVENT_NAMES as readonly string[]).includes(name)) {
+      errors.push({
+        path: at,
+        message: `unknown event "${name}" (expected one of: ${BEAD_EVENT_NAMES.join(", ")}); command events are selected under "commands"`,
+      });
+      continue;
+    }
+    if (!Array.isArray(list) || list.length === 0 || !list.every((n) => typeof n === "string")) {
+      errors.push({ path: at, message: `event "${name}" must be a non-empty list of handler names` });
+      continue;
+    }
+    const selected: string[] = [];
+    list.forEach((handlerName: string, i: number) => {
+      const entry = `${at}[${i}]`;
+      if (!Object.prototype.hasOwnProperty.call(handlers, handlerName)) {
+        errors.push({ path: entry, message: `event "${name}" references unknown handler "${handlerName}"` });
+        return;
+      }
+      if (handlers[handlerName]?.on_error === "block") {
+        errors.push({
+          path: entry,
+          message: `event "${name}" selects handler "${handlerName}" which has on_error "block"; bead events are observational and cannot block, so use on_error "continue"`,
+        });
+      }
+      selected.push(handlerName);
+    });
+    events[name as BeadEventName] = selected;
+  }
+  return events;
+}
+
 /** Validate an already-parsed hooks document. Returns every error, not just the first. */
 export function validateHooksConfig(raw: unknown, opts: ValidateOptions): ValidateResult {
   const errors: ConfigError[] = [];
@@ -225,7 +280,7 @@ export function validateHooksConfig(raw: unknown, opts: ValidateOptions): Valida
   if (!isRecord(raw)) {
     return { ok: false, errors: [{ path: "", message: "the hooks file must be a mapping with version, hooks and commands" }] };
   }
-  checkUnknownFields(raw, ["version", "hooks", "commands"], "", errors);
+  checkUnknownFields(raw, ["version", "hooks", "commands", "events"], "", errors);
   // A top-level unknown field is reported as ".foo"; trim the leading dot.
   for (const e of errors) e.path = e.path.replace(/^\./, "");
 
@@ -243,7 +298,10 @@ export function validateHooksConfig(raw: unknown, opts: ValidateOptions): Valida
   }
 
   const commands: Record<string, CommandSelection> = {};
-  if (!isRecord(raw.commands)) {
+  // `commands` is required unless the file selects bead events instead.
+  if (raw.commands === undefined && raw.events !== undefined) {
+    // events-only file: no command selections
+  } else if (!isRecord(raw.commands)) {
     errors.push({ path: "commands", message: `"commands" must be a mapping of command name to its start/end selection` });
   } else {
     for (const [command, sel] of Object.entries(raw.commands)) {
@@ -254,10 +312,14 @@ export function validateHooksConfig(raw: unknown, opts: ValidateOptions): Valida
     }
   }
 
+  const events = raw.events === undefined ? undefined : validateEvents(raw.events, handlers, errors);
+
   if (errors.length > 0) return { ok: false, errors };
   const defined: Record<string, Handler> = {};
   for (const [name, h] of Object.entries(handlers)) if (h) defined[name] = h;
-  return { ok: true, config: { version: 1, hooks: defined, commands } };
+  const config: HooksConfig = { version: 1, hooks: defined, commands };
+  if (events && Object.keys(events).length > 0) config.events = events;
+  return { ok: true, config };
 }
 
 /**

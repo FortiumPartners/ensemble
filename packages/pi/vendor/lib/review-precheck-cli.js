@@ -592,5 +592,6 @@ async function main(injected) {
 module.exports = { main, makeDeps, validatePayload, STATE_SUBDIR };
 
 if (require.main === module) {
-  main().then((code) => process.exit(code));
+  // process.exit() would discard stdout still buffered in a pipe (cut at 64 KiB on macOS, #545); exitCode lets it drain.
+  main().then((code) => { process.exitCode = code; });
 }

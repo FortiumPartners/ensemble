@@ -64,7 +64,7 @@ let activeSecrets = []; // credential values in play; the top-level error handle
 
 function parseArgs(argv) {
   const o = {
-    scenario: null, skill: null, model: null, judgeModel: null, dryRun: false, maxUsd: null,
+    scenario: null, scenarios: null, skill: null, model: null, judgeModel: null, dryRun: false, maxUsd: null,
     timeoutSec: null, concurrency: null, keepWorkspace: false, allowEnv: [], envAllowlist: null, runUsd: null, judgeUsd: null,
     repeats: null, runtime: 'claude', updateBaselines: false, refresh: false, arm: null, runIndex: null,
   };
@@ -82,6 +82,12 @@ function parseArgs(argv) {
     else if (a === '--arm') o.arm = argv[++i];
     else if (a === '--run-index') o.runIndex = num(a, argv[++i], { int: true });
     else if (a === '--scenario') o.scenario = argv[++i];
+    else if (a === '--scenarios') {
+      const value = argv[++i];
+      if (!value) throw new Error('--scenarios needs a comma-separated value');
+      o.scenarios = value.split(',').filter(Boolean);
+      if (!o.scenarios.length) throw new Error('--scenarios needs at least one eval id');
+    }
     else if (a === '--skill') o.skill = argv[++i];
     else if (a === '--model') o.model = argv[++i];
     else if (a === '--judge-model') o.judgeModel = argv[++i];
@@ -153,6 +159,15 @@ async function runScenario(scenario, run) {
     // environment); Pi's own auth files under the real HOME are then not reachable. Claude keeps the passthrough HOME for its login.
     if (!ciHome && (run.runtime || 'claude') === 'pi' && scenario.type === 'agent') agentHome = envlib.makeCiHome(workdir);
     const env = envlib.buildEnv({ parent: parentEnv, credentials, home: ciHome || agentHome || undefined });
+    // Keep checkout-local executables out of the agent PATH so baseline runs cannot use the code under evaluation.
+    env.PATH = setupLib.safePathEntries(env.PATH, repoRoot).join(path.delimiter);
+    // The `ensemble` CLI ships in the FULL bundle's `bin/` (packages/full/bin, with `jira`; the development package has none, so a
+    // development-only install has no `ensemble`). The with-skill arm gets this checkout's, first on PATH, as installing the full
+    // bundle would; the baseline arm has none, whatever other checkout's `ensemble` the machine's PATH holds (a mask that answers
+    // "command not found"). Only the skill evals that drive the engine (ensemble-implement-trd-tasks) call `ensemble`; for the rest
+    // this entry has no consumer, and an eval's own stub binaries (`sandboxPath`) are put ahead of both below.
+    if (run.arm === 'with-skill') env.PATH = [path.join(repoRoot, 'packages', 'full', 'bin'), env.PATH].filter(Boolean).join(path.delimiter);
+    else if (run.arm === 'baseline') env.PATH = [setupLib.makeCliMask(workdir), env.PATH].filter(Boolean).join(path.delimiter);
     // `sandboxPath`: fixture directories (stub binaries) first on the AGENT's PATH only. The checks' environment below never gets them:
     // a binary the agent plants there must not be able to stand in for `node` or `sh` when a check runs.
     if (Array.isArray(scenario.sandboxPath) && scenario.sandboxPath.length) {
@@ -199,6 +214,11 @@ async function runScenario(scenario, run) {
     const summary = sandbox.summarizeTranscript(transcript);
     if (proc.costUsd !== undefined) summary.costUsd = proc.costUsd;
     if (proc.turns !== undefined && proc.turns !== null) summary.turns = proc.turns;
+    if (proc.inputTokens !== undefined) summary.inputTokens = proc.inputTokens;
+    if (proc.outputTokens !== undefined) summary.outputTokens = proc.outputTokens;
+    if (proc.cacheCreationInputTokens !== undefined) summary.cacheCreationInputTokens = proc.cacheCreationInputTokens;
+    if (proc.cacheReadInputTokens !== undefined) summary.cacheReadInputTokens = proc.cacheReadInputTokens;
+    if (proc.modelUsage !== undefined) summary.modelUsage = proc.modelUsage;
     // An agent run with no reported cost (timeout, crash) is charged its full per-run budget, flagged costEstimated.
     const agentUnknown = scenario.type === 'agent' && summary.costUsd === null;
     const agentCost = agentUnknown ? runUsd : summary.costUsd;
@@ -207,6 +227,11 @@ async function runScenario(scenario, run) {
       runtime: scenario.type === 'agent' ? (run.runtime || 'claude') : null,
       ...armInfo,
       turns: summary.turns, claudeExitCode: proc.exitCode, timedOut: proc.timedOut, stderr: proc.stderr || undefined,
+      inputTokens: summary.inputTokens,
+      outputTokens: summary.outputTokens,
+      cacheCreationInputTokens: summary.cacheCreationInputTokens,
+      cacheReadInputTokens: summary.cacheReadInputTokens,
+      modelUsage: summary.modelUsage,
     };
     if (proc.timedOut) {
       return {
@@ -248,18 +273,23 @@ async function runScenario(scenario, run) {
       judgeModel: outcome.judgeModel,
       graders,
       costUsd: known ? (agentCost || 0) + judgeCost : null,
+      judgeCostUsd: judgeCost,
       ...((agentUnknown || (judgeUnknown && judgeUsd > 0)) && { costEstimated: true }),
       claudeResult: summary.resultText || (proc.exitCode ? transcript.slice(-500) : undefined),
       durationMs: Date.now() - started,
     };
   } finally {
     if (keepWorkspace) console.log(results.stripControl(envlib.redactText(`workspace kept: ${sb.dir}`, secrets)));
+    else if (sb.root) sandbox.removeTreeQuietly(sb.root, warnCleanup);
     else sb.cleanup();
-    if (ciHome) fs.rmSync(ciHome, { recursive: true, force: true });
-    if (checkHome && checkHome !== ciHome) fs.rmSync(checkHome, { recursive: true, force: true });
-    if (agentHome) fs.rmSync(agentHome, { recursive: true, force: true });
+    // A tree that cannot be removed is reported and left: a throw here would replace the return of a run that already finished
+    if (ciHome) sandbox.removeTreeQuietly(ciHome, warnCleanup);
+    if (checkHome && checkHome !== ciHome) sandbox.removeTreeQuietly(checkHome, warnCleanup);
+    if (agentHome) sandbox.removeTreeQuietly(agentHome, warnCleanup);
   }
 }
+
+const warnCleanup = (message) => console.warn(results.stripControl(message));
 
 const fmtChange = (c) => (typeof c.current === 'number' && typeof c.change === 'number' ? `${c.committed.toFixed(2)} -> ${c.current.toFixed(2)} (${c.change >= 0 ? '+' : ''}${c.change.toFixed(2)})` : `${c.committed.toFixed(2)} -> n/a`);
 
@@ -306,11 +336,12 @@ async function main(argv = process.argv.slice(2)) {
     return false;
   });
   let scenarios = [...legacy, ...skillEvals.map(evalToScenario)];
-  if (opts.scenario) {
-    scenarios = scenarios.filter((s) => s.id === opts.scenario);
-    rejected = rejected.filter((r) => r.id === opts.scenario);
+  const scenarioIds = opts.scenarios || (opts.scenario ? [opts.scenario] : null);
+  if (scenarioIds) {
+    scenarios = scenarios.filter((s) => scenarioIds.includes(s.id) || scenarioIds.includes(s.skill));
+    rejected = rejected.filter((r) => scenarioIds.includes(r.id) || scenarioIds.includes(path.basename(r.dir)));
     if (scenarios.length === 0 && rejected.length === 0) {
-      err(`unknown scenario: ${opts.scenario}`);
+      err(`unknown scenario set: ${scenarioIds.join(', ')}`);
       return 2;
     }
   }
@@ -335,7 +366,7 @@ async function main(argv = process.argv.slice(2)) {
     if (!ok) err(`SKIP ${s.id}: not run under --runtime ${opts.runtime} (${ev ? `its \`runtimes\` is ${JSON.stringify(ev.runtimes)}` : 'a legacy agent scenario is Claude-only'})`);
     return ok;
   });
-  if ((opts.scenario || opts.skill) && selected.length && !scenarios.length) {
+  if ((scenarioIds || opts.skill) && selected.length && !scenarios.length) {
     err(`nothing to run: the selected eval(s) (${selected.map((s) => s.id).join(', ')}) are not run under --runtime ${opts.runtime}`);
     return 2;
   }

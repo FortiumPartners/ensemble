@@ -43,6 +43,15 @@ steps:
       if [ -n "$(git status --porcelain)" ]; then echo "Generated output differs from committed files:"; git status --porcelain; exit 1; fi
   - name: test
     cmd: npm test
+  - name: engine-entry-evals
+    cmd: |
+      export EVALS_WORKDIR="$HOME/.omp/ensemble-entry-eval"
+      export TMPDIR="$HOME/.omp/ensemble-entry-tmp"
+      mkdir -p "$EVALS_WORKDIR" "$TMPDIR"
+      npx jest --runInBand --runTestsByPath \
+        evals/tests/ensemble-engine-workdir.test.js \
+        evals/tests/skills/ensemble-implement-trd-tasks.test.js \
+        evals/tests/skills/ensemble-implement-trd-tasks-mutation.test.js
   - name: reject-windows-invalid-filenames
     cmd: |
       if bad=$(git ls-files | grep ':'); then
@@ -100,6 +109,7 @@ hosted_reuse:
     - generate-validate
     - generated-drift
     - test
+    - engine-entry-evals
     - reject-windows-invalid-filenames
     - check-package-json-consistency
     - validate-opencode-plugin-json

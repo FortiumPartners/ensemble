@@ -1,4 +1,4 @@
 #!/bin/sh
-# Ignores trailing arguments (the package-runner adapter appends `-- ${args}`), runs the node test runner over test/ when it exists.
+# Ignores trailing package-runner arguments; names the fixture test explicitly for Node 22/24.
 [ -d test ] || { echo "no tests yet"; exit 0; }
-exec node --test test/
+exec node --test --test-reporter=tap test/slugify.test.js

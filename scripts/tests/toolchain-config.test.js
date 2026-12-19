@@ -15,6 +15,24 @@ const { getUserToolchainConfigPath } = require('../../packages/development/lib/t
 
 const tempDirs = [];
 
+// `env: {}` makes getUserToolchainConfigPath fall back to os.homedir()/.config, so without
+// this the precedence tests read whatever ~/.config/ensemble/toolchain.yaml the machine
+// running them has (e.g. `workflow: plain-git`) and fail on any host with a user config.
+// Jest gives each test file a copy of process.env, so setting HOME here would never reach
+// os.homedir(); stub it instead. It isolates every `env: {}` call in this file.
+let homedirSpy;
+let isolatedHome;
+
+beforeAll(() => {
+  isolatedHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ensemble-toolchain-config-home-'));
+  homedirSpy = jest.spyOn(os, 'homedir').mockReturnValue(isolatedHome);
+});
+
+afterAll(() => {
+  homedirSpy.mockRestore();
+  fs.rmSync(isolatedHome, { recursive: true, force: true });
+});
+
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();

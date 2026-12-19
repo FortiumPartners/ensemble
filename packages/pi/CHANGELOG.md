@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Engine guide for the vendored lifecycle protocol, deterministic action driving and schema-validated model handoffs, including the delegated builder ending-head contract.
+
+### Changed
+
+- Release ensemble-pi 1.7.0 for the engine lifecycle and thin implementation skill delivered in this release. Direct legacy CLI entry points remain supported.
+
 ### Fixed
 - Regenerated the `adapter-tracker-beads` manifest for the optional `labels` and `description` in `tracker.show`.
 - Regenerated `ensemble-beads-build-wave` for the switch from `disable-model-invocation: true` to `user-invocable: false`.

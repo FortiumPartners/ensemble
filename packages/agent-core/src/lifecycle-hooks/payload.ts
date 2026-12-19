@@ -15,7 +15,8 @@
  * documented lists the guide cites (REQ-018).
  */
 
-import type { CommandOutcome, LifecycleEvent } from "./types";
+import { BEAD_EVENT_NAMES } from "./types";
+import type { BeadEventName, BeadLifecycleEvent, CommandOutcome, LifecycleEvent } from "./types";
 
 /** The fixed replacement for a redacted value (AC-005-3). */
 export const REDACTION_MARKER = "[REDACTED]";
@@ -237,5 +238,117 @@ export function serializeEvent(event: LifecycleEvent): string {
     reason: event.reason,
     artifacts: event.artifacts,
     summary: event.summary,
+  });
+}
+
+/** Input to `buildBeadEvent`. Extra properties on the input are ignored. */
+export interface BeadEventInput {
+  event: BeadEventName;
+  bead_id: string;
+  title: string;
+  from_status: string;
+  to_status: string;
+  parent_id?: string;
+  epic_id?: string;
+  story_id?: string;
+  run_id?: string;
+  trd_slug?: string;
+  actor?: string;
+  role?: string;
+  /** ISO 8601; defaults to now. */
+  timestamp?: string;
+}
+
+/** Longest title or identifier a bead event carries. */
+export const BEAD_FIELD_MAX_CHARS = 200;
+
+/**
+ * Text of a field from a caller that may be plain JS: strings pass, finite
+ * numbers and booleans are written out, and anything else (undefined, null,
+ * an object, array, function, symbol, NaN) is empty, so an object such as a
+ * whole bead can never be serialized into an event and nothing here throws.
+ */
+function textOf(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  if (typeof value === "boolean") return String(value);
+  return "";
+}
+
+/** Redact, collapse to one line and bound a free-text field. */
+function safeField(value: unknown): string {
+  const oneLine = redactText(textOf(value)).replace(/\s+/g, " ").trim();
+  return oneLine.length > BEAD_FIELD_MAX_CHARS ? `${oneLine.slice(0, BEAD_FIELD_MAX_CHARS - 1)}\u2026` : oneLine;
+}
+
+const BEAD_OPTIONAL_FIELDS = ["parent_id", "epic_id", "story_id", "run_id", "trd_slug", "actor", "role"] as const;
+
+/** ISO 8601 date-time with a zone, the only shape a caller-supplied timestamp may have. */
+const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * Timestamp policy: a valid ISO 8601 string (or a valid Date) is normalized
+ * to UTC; anything else, including text that is not a timestamp at all, is
+ * replaced by the current time. Arbitrary text is never forwarded under a
+ * timestamp claim.
+ */
+function safeTimestamp(value: unknown): string {
+  if (value instanceof Date) {
+    const ms = value.getTime();
+    if (!Number.isNaN(ms)) return new Date(ms).toISOString();
+  } else if (typeof value === "string" && ISO_TIMESTAMP.test(value)) {
+    const ms = Date.parse(value);
+    if (!Number.isNaN(ms)) return new Date(ms).toISOString();
+  }
+  return new Date().toISOString();
+}
+
+/**
+ * Build the redacted bead event. Every text field goes through the same
+ * redaction as `command.start`/`command.end` and is bounded; only the named
+ * fields are copied, so a bead body can never reach a handler.
+ *
+ * This never throws, even for plain JS callers: a missing or malformed
+ * required field is the empty string (so `from_status` of a just-created bead
+ * may be `""`), a missing or malformed optional field is omitted, and a
+ * timestamp that is not valid ISO 8601 is replaced by now (see `safeTimestamp`).
+ * Callers should still call build and `dispatchBeadEvent` inside one
+ * try/catch: the bead operation must not depend on either.
+ */
+export function buildBeadEvent(input: BeadEventInput): BeadLifecycleEvent {
+  const given = (typeof input === "object" && input !== null ? input : {}) as Partial<BeadEventInput>;
+  const event: BeadLifecycleEvent = {
+    event: (BEAD_EVENT_NAMES as readonly string[]).includes(given.event as string)
+      ? (given.event as BeadEventName)
+      : (safeField(given.event) as BeadEventName),
+    bead_id: safeField(given.bead_id),
+    title: safeField(given.title),
+    from_status: safeField(given.from_status),
+    to_status: safeField(given.to_status),
+    timestamp: safeTimestamp(given.timestamp),
+  };
+  for (const key of BEAD_OPTIONAL_FIELDS) {
+    const value = safeField(given[key]);
+    if (value !== "") event[key] = value;
+  }
+  return event;
+}
+
+/** The one serialization every bead-event handler receives: fixed key order, no whitespace. */
+export function serializeBeadEvent(event: BeadLifecycleEvent): string {
+  return JSON.stringify({
+    event: event.event,
+    bead_id: event.bead_id,
+    title: event.title,
+    from_status: event.from_status,
+    to_status: event.to_status,
+    parent_id: event.parent_id,
+    epic_id: event.epic_id,
+    story_id: event.story_id,
+    run_id: event.run_id,
+    trd_slug: event.trd_slug,
+    actor: event.actor,
+    role: event.role,
+    timestamp: event.timestamp,
   });
 }

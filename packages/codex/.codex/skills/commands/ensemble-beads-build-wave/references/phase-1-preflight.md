@@ -15,7 +15,7 @@ Parse --epic, --max-parallel, --trd, --strategy, --team-roles, deprecated --buil
 
 Resolve toolchain-cli and verify tracker/work-graph capability health before any tracker or scheduling call
 
-- Resolve TOOLCHAIN_CLI (RELATIVE_PATH packages/development/lib/toolchain-cli.js) with the tool-path-resolution skill (packages/development/skills/tool-path-resolution/SKILL.md). If it does not resolve print "ERROR: could not locate toolchain-cli" and HALT.
+- Resolve TOOLCHAIN_CLI (RELATIVE_PATH packages/development/lib/toolchain-cli.js) with the tool-path-resolution skill (.codex/skills/tool-path-resolution/SKILL.md). If it does not resolve print "ERROR: could not locate toolchain-cli" and HALT.
 - Run: node "$TOOLCHAIN_CLI" preflight --require tracker.show --require tracker.set-status --require tracker.close --require tracker.comment --require work-graph.ready --require workflow.status --require workflow.commit --json [add --non-interactive when --foreman is present] and parse stdout as PREFLIGHT_RESULT. ok:false -> print PREFLIGHT_RESULT.error.message and HALT. Store RUN_ID = PREFLIGHT_RESULT.runId; every later toolchain-cli call in this invocation (and every call this wave's track payload hands to the dispatched orchestrator) passes --run-id "$RUN_ID". tracker.list is optional and NOT in this preflight's required set (only Step 3b needs it, only when --label is set). tracker.sync is ALSO optional and not preflighted (server-side trackers have no local flush); every tracker.sync call below skips silently on {ok:false}, never HALTing.
 
 #### Step 1.3: Working Directory and Branch Verification

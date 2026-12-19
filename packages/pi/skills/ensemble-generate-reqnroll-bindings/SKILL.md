@@ -4,6 +4,7 @@ description: >-
   Scaffold a runnable Reqnroll + xUnit test project (features, step stubs,
   project files) from a PRD
 disable-model-invocation: true
+model: haiku
 metadata:
   version: 1.0.0
   category: testing

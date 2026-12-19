@@ -53,14 +53,20 @@ function buildArgs(job) {
 
 /** Pull turns / cost from the final `result` line of a stream-json transcript. */
 function summarizeTranscript(transcript) {
-  let summary = { turns: null, costUsd: null, isError: null, resultText: null };
+  let summary = { turns: null, costUsd: null, inputTokens: 0, outputTokens: 0, cacheCreationInputTokens: 0, cacheReadInputTokens: 0, modelUsage: null, isError: null, resultText: null };
   for (const line of String(transcript).split('\n')) {
     let o;
     try { o = JSON.parse(line); } catch { continue; }
     if (o && o.type === 'result') {
+      const usage = o.usage || {};
       summary = {
         turns: o.num_turns ?? null,
         costUsd: o.total_cost_usd ?? o.cost_usd ?? null,
+        inputTokens: usage.input_tokens ?? usage.inputTokens ?? o.input_tokens ?? 0,
+        outputTokens: usage.output_tokens ?? usage.outputTokens ?? o.output_tokens ?? 0,
+        cacheCreationInputTokens: usage.cache_creation_input_tokens ?? usage.cacheCreationInputTokens ?? o.cache_creation_input_tokens ?? 0,
+        cacheReadInputTokens: usage.cache_read_input_tokens ?? usage.cacheReadInputTokens ?? o.cache_read_input_tokens ?? 0,
+        modelUsage: o.modelUsage || o.model_usage || null,
         isError: o.is_error ?? null,
         resultText: typeof o.result === 'string' ? o.result.slice(0, 500) : null,
       };

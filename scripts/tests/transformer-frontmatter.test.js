@@ -198,3 +198,45 @@ describe('command frontmatter: metadata.capabilities', () => {
   });
 });
 
+
+describe('agent model tier', () => {
+  const agent = (model) => ({ metadata: { name: 'a', description: 'd', tools: ['Read'], ...(model ? { model } : {}) } });
+
+  // Regression: the agent transformer used to drop `model:`, so every agent
+  // inherited the parent session's model (Opus) regardless of its YAML tier.
+  test.each([['high', 'opus'], ['medium', 'sonnet'], ['low', 'haiku']])(
+    'tier %s is emitted as alias %s',
+    (tier, alias) => {
+      expect(parse(generateAgentFrontmatter(agent(tier))).model).toBe(alias);
+    }
+  );
+
+  test('a non-tier value passes through unchanged', () => {
+    expect(parse(generateAgentFrontmatter(agent('inherit'))).model).toBe('inherit');
+  });
+
+  test('no model in YAML emits no model line', () => {
+    expect(generateAgentFrontmatter(agent())).not.toMatch(/^model:/m);
+  });
+
+  test('every generated agent .md carries the alias for its YAML tier', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const root = path.resolve(__dirname, '..', '..', 'packages');
+    const alias = { high: 'opus', medium: 'sonnet', low: 'haiku' };
+    let checked = 0;
+    for (const pkg of fs.readdirSync(root)) {
+      const dir = path.join(root, pkg, 'agents');
+      if (!fs.existsSync(dir)) continue;
+      for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.yaml'))) {
+        const tier = (fs.readFileSync(path.join(dir, f), 'utf8').match(/^\s+model:\s+(\S+)\s*$/m) || [])[1];
+        const mdPath = path.join(dir, f.replace(/\.yaml$/, '.md'));
+        if (!tier || !fs.existsSync(mdPath)) continue;
+        const fm = yaml.load(fs.readFileSync(mdPath, 'utf8').split('---')[1]);
+        expect({ f, model: fm.model }).toEqual({ f, model: alias[tier] });
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+});

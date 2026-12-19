@@ -7,6 +7,7 @@
 
 const path = require('path');
 const { yamlScalar } = require('./yaml-scalar');
+const { resolveModelAlias } = require('./model-tier');
 
 /**
  * Generate the DO NOT EDIT header
@@ -47,6 +48,13 @@ function generateAgentFrontmatter(data) {
   // would collapse the list into a single string.
   if (meta.tools && meta.tools.length > 0) {
     lines.push(`tools: [${meta.tools.map(yamlScalar).join(', ')}]`);
+  }
+
+  // Model tier. Without this line Claude Code defaults a subagent to
+  // `inherit`, so the agent silently runs on whatever the parent session uses
+  // (often Opus). Map the tier to a portable alias, same as commands.
+  if (meta.model) {
+    lines.push(`model: ${yamlScalar(resolveModelAlias(meta.model))}`);
   }
 
   lines.push('---');

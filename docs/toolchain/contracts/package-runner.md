@@ -17,10 +17,10 @@ The `package-runner` category defines 2 capabilities: 1 required and 1 optional.
 
 One column per shipped backend. `native` = the backend answers the capability itself; `fallback` = the capability is answered by the fallback named in the contract (a builtin analyzer such as work-graph-links-fallback, or a documented degraded path), not by the backend itself; `unavailable` = neither.
 
-| Capability | npm |
-| --- | --- |
-| `package-runner.run-script` | native |
-| `package-runner.install` | native |
+| Capability | dotnet | npm |
+| --- | --- | --- |
+| `package-runner.run-script` | native | native |
+| `package-runner.install` | unavailable | native |
 
 ## Details
 

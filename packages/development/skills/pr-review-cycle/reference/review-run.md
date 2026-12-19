@@ -36,6 +36,14 @@ nobody reviewed is reported as not reviewed" are the same as in light mode.
    `stateRoot`, `agentAuthored`). Unknown keys are refused. `baseSha` is a check, not an override: the runner takes the
    merge base itself and refuses any other value (`base-not-merge-base`). It also refuses, before anything is
    fetched, run or posted, a head on a fork or whose repository GitHub did not state, and a PR that is not OPEN.
+   **Local whole-branch review (no pull request yet):** `prepare` with `{ reviewId, repoRoot }` instead of
+   `{ repo, pr, repoRoot }` (optional `baseRef`, default the clone's `origin/HEAD`, else `main`, plus the keys above except
+   that `repo` and `pr` are refused). `reviewId` is file-name safe (letters, digits, `_`, `-`) and names the report,
+   `.ensemble/pr-review/pr-<reviewId>.json`; `implement-trd-tasks` uses `<slug>-completion`. Nothing of a pull request
+   is read, posted or required: no precheck, no fork or open check, no reviews, no branch protection (the gate reports
+   those as unavailable, so a local review is never mergeable by itself), and nothing is fetched (`origin/<baseRef>`
+   must already be a ref of the clone). The head check is unchanged: the HEAD of `repoRoot` is re-read on every call,
+   and a head that moved is `RUN_INVALIDATED`. `collect` takes the same payload as for a numbered review.
 2. On `status: 'DISPATCH'` start exactly the agents in `agents[]`, no more and no fewer. Give each its `prompt`
    UNEDITED to a fresh-context, read-only subagent. Never run more at once than `maxConcurrentAgents`, and stop an
    agent that has not finished at its own `deadlineAtIso` (the deadlines are not all alike: see Slices and deadlines): the
@@ -155,7 +163,11 @@ agents the manifest names and stop each at its own `deadlineAtIso`; the deadline
   lenses and the lane for that to be one wave at all: below it the round is split into waves and nothing warns. A path is never
   cut and every path is read under at least two lenses.
   With several slices each reviewer's brief names a diff of ITS slice (`slices/slice-<n>.diff`), or the whole range diff when
-  its paths cannot all be placed in it; the security lane reads the whole diff.
+  its paths cannot all be placed in it; the security lane reads the whole diff. The lane must list as read every changed path
+  EXCEPT test and documentation paths (`*.md`, `*.mdx`, `docs/`, `test/`, `tests/`, `__tests__/`, `*.test.*`, `*.spec.*`) that are not
+  sensitive or High: a lane that reads the code that runs and skips those is `clean`, not `unavailable`, and the report says how many
+  paths it was excused from (the slice reviewers still read them). A test file under a sensitive or High area is required, a PR of
+  nothing but tests and docs excuses the lane from nothing, and a path classification that could not be read excuses nothing.
 * A light run cut into several slices has one more reviewer, `reviewer-range` (slice id `whole-range`), when the cap holds it
   beside the slices and the lane: `slices x lenses + lane + 1 <= maxConcurrentAgents` (a 3-slice run at the default cap is 6
   reviewers + the reader + the lane = 8). A slice that fits the limits is never given up for it: when the cap does not hold it the

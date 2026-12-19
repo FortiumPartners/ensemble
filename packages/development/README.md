@@ -14,7 +14,12 @@ Part of the ensemble plugin ecosystem for Claude Code. This plugin provides deve
 
 ## Features
 
-- TBD (to be populated during plugin extraction)
+- The Ensemble engine drives TRD implementation through deterministic commands,
+  schema-validated model handoffs, test gates and real local review.
+- [Engine guide](../../docs/guides/ensemble-engine.md): division of labor,
+  conversion rubric, envelope/exit codes, handoffs and adding verbs.
+- Direct `lib/trd-cli.js`, `lib/toolchain-cli.js` and `lib/review-run-cli.js`
+  entry points remain supported with unchanged output and exit conventions.
 
 ## Commands
 

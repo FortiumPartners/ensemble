@@ -440,7 +440,7 @@ function mkRepoLocalAdapter(projectRoot, adapterId, overrides = {}) {
 /**
  * Minimal, explicit child env for every real subprocess spawned below: only `PATH` is
  * inherited. This deliberately strips `CI`, `ENSEMBLE_NON_INTERACTIVE`, `FOREMAN_TASK_TITLE`,
- * `CLAUDE_SESSION_ID` and `ENSEMBLE_SESSION_ID` from whatever the real host/CI environment
+ * `CLAUDE_SESSION_ID`, `CLAUDE_CODE_SESSION_ID` and `ENSEMBLE_SESSION_ID` from whatever the real host/CI environment
  * happens to set, so `confirm.js`'s non-interactive/session-key precedence chains behave
  * identically and deterministically regardless of where this suite runs (matching
  * `scripts/tests/toolchain-confirm.test.js`'s own "production wiring" convention).
@@ -1188,15 +1188,19 @@ describe('detection-selected adapter works end to end through preflight/run/conf
       try {
         const needle =
           "    : await runCapability(loaded.manifest, capability, args, {\n" +
+          "        runId,\n" +
           "        source,\n" +
           "        timeouts: projectTimeouts,\n" +
           "        projectRoot,\n" +
+          "        adapterDir: loaded.dir,\n" +
           "        execFileOptions: { cwd: projectRoot }\n" +
           "      });";
         const replacement =
           "    : await runCapability(loaded.manifest, capability, args, {\n" +
+          "        runId,\n" +
           "        timeouts: projectTimeouts,\n" +
           "        projectRoot,\n" +
+          "        adapterDir: loaded.dir,\n" +
           "        execFileOptions: { cwd: projectRoot }\n" +
           "      });";
         const mutatedCli = mutateAndRequire(mutantRoot.cliPath, needle, replacement);

@@ -170,17 +170,18 @@ describe('repo-wide audit: no shipped adapter capability template references an 
         // A manifest-only capability (not declared by the category contract) has no inputs to audit
         // against; `validateConformance` skips it the same way.
         if (!contractCap) continue;
+        // `ADAPTER_DIR` is filled in by the runner (`runner.js#expandAdapterDir`), never by a caller.
         const declaredInputs = contractCap.inputs || [];
 
         for (const placeholder of extractPlaceholders(cap.run)) {
-          if (!declaredInputs.includes(placeholder)) {
+          if (!declaredInputs.includes(placeholder) && placeholder !== 'ADAPTER_DIR') {
             violations.push(`${dir}: ${capabilityId} base run references undeclared '${placeholder}'`);
           }
         }
         for (const [selector, variantMap] of Object.entries(cap.variants || {})) {
           for (const [value, template] of Object.entries(variantMap)) {
             for (const placeholder of extractPlaceholders(template)) {
-              if (!declaredInputs.includes(placeholder)) {
+              if (!declaredInputs.includes(placeholder) && placeholder !== 'ADAPTER_DIR') {
                 violations.push(
                   `${dir}: ${capabilityId} variants.${selector}.${value} references undeclared '${placeholder}'`
                 );

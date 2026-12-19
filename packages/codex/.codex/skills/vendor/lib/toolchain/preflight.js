@@ -139,7 +139,7 @@ const path = require('path');
 
 const { resolveCategory } = require('./config');
 const { loadAdapter } = require('./adapters');
-const { runCapability } = require('./runner');
+const { runCapability, expandAdapterDir } = require('./runner');
 const { redactSecrets } = require('../complexity-analyzer');
 const { isValidRunId, invalidRunIdMessage } = require('./run-id');
 const { ensureStateDir } = require('./state-dir');
@@ -543,7 +543,10 @@ async function runPreflight(input = {}, ctx = {}) {
       };
     }
 
-    const manifest = loaded.manifest || {};
+    // Health checks run a synthetic adapter that keeps the manifest's allowlist, so `${ADAPTER_DIR}`
+    // must already be expanded here. `loaded.dir` is always set by resolve/loadAdapter.
+    const expanded = expandAdapterDir(loaded.manifest || {}, loaded.dir);
+    const manifest = expanded.adapter || loaded.manifest || {};
     const healthChecks = Array.isArray(manifest.health) ? manifest.health : [];
     for (const check of healthChecks) {
       checkTasks.push({ adapterId, manifest, check, category });

@@ -311,8 +311,9 @@
  * `buildChildEnv`'s base allowlist is POSIX-oriented (`HOME`/`LOGNAME`/`TMPDIR` have no
  * standard Windows equivalent); a `win32` adapter binary needing `SystemRoot`/`ComSpec`/
  * `USERPROFILE` must declare those names in its own manifest `env[]` like any other variable
- * it needs -- this module does not special-case Windows base variables, since every adapter
- * shipped in this repo targets POSIX tools today.
+ * it needs -- this module does not add Windows base variables. On `win32` names match
+ * case-insensitively (`Path` matches `PATH`), because Windows variable names are
+ * case-insensitive and their casing depends on the launching shell.
  *
  * ## runCapabilitySync (TRD-025) -- known limit vs. the process-tree containment above
  *
@@ -608,7 +609,10 @@ function denyRuntimeAllowlist(adapterId, binaries, allowlist, argv) {
   const sub = argv.length > 1 ? argv[1] : undefined;
   const allowedSubs = (Array.isArray(entry.sub) && entry.sub) || [];
   const argvAfterBin = argv.slice(1);
-  const matched = sub !== undefined && allowedSubs.some((candidateSub) => matchesSubcommandWords(candidateSub, argvAfterBin));
+  const literalSubs = (Array.isArray(entry.literalSub) && entry.literalSub) || [];
+  const matched = sub !== undefined && allowedSubs.some((candidateSub) => (
+    literalSubs.includes(candidateSub) ? argvAfterBin[0] === candidateSub : matchesSubcommandWords(candidateSub, argvAfterBin)
+  ));
   if (!matched) {
     return (
       `${adapterId}: resolved call '${bin} ${sub}' is not permitted by the allowlist for '${bin}' ` +
@@ -734,23 +738,30 @@ const FINAL_POLL_MARGIN_MS = 500;
  * @param {unknown} [callerEnvOverride] `opts.execFileOptions.env`, if supplied
  * @returns {NodeJS.ProcessEnv}
  */
-function buildChildEnv(adapterEnvNames, parentEnv, callerEnvOverride) {
+function buildChildEnv(adapterEnvNames, parentEnv, callerEnvOverride, platform = process.platform) {
   const allowedNames = new Set(BASE_ENV_ALLOWLIST);
   for (const name of Array.isArray(adapterEnvNames) ? adapterEnvNames : []) {
     if (typeof name === 'string') allowedNames.add(name);
   }
+  // Windows variable names are case-insensitive, and their casing depends on the launching
+  // shell (PowerShell gives `Path`/`SystemRoot`, Git Bash upper-cases them). Matching exactly
+  // dropped `Path` entirely when node started from PowerShell. Only the matching changes; the
+  // set of allowed names is the same on every platform.
+  const upperNames = new Set([...allowedNames].map((name) => name.toUpperCase()));
+  const isAllowed = (key) =>
+    platform === 'win32' ? upperNames.has(key.toUpperCase()) : allowedNames.has(key);
 
   const env = {};
   const source = (parentEnv && typeof parentEnv === 'object' && parentEnv) || {};
   for (const key of Object.keys(source)) {
-    if (allowedNames.has(key) || LC_ENV_PREFIX_PATTERN.test(key)) {
+    if (isAllowed(key) || LC_ENV_PREFIX_PATTERN.test(key)) {
       env[key] = source[key];
     }
   }
 
   if (callerEnvOverride && typeof callerEnvOverride === 'object') {
     for (const [key, value] of Object.entries(callerEnvOverride)) {
-      if (allowedNames.has(key) || LC_ENV_PREFIX_PATTERN.test(key)) {
+      if (isAllowed(key) || LC_ENV_PREFIX_PATTERN.test(key)) {
         env[key] = value;
       }
     }
@@ -1034,6 +1045,62 @@ function translateManifestVariants(variants) {
     translated[selectorArgName] = translatedMap;
   }
   return translated;
+}
+
+const ADAPTER_DIR_TOKEN = '${ADAPTER_DIR}';
+
+/**
+ * Expand `${ADAPTER_DIR}` (the directory the adapter was loaded from, `opts.adapterDir`)
+ * everywhere in the manifest, so an adapter can run a script it ships rather than one at a
+ * path relative to the project. Run templates and `allowlist[].sub` entries receive the same
+ * text, so the runtime allowlist check stays an exact match. Forward slashes: Windows tools
+ * accept them, and Git Bash does not reliably accept a backslash script path. A manifest that
+ * never uses the token is returned unchanged.
+ *
+ * ponytail: expansion happens before placeholder substitution, so an adapter directory whose
+ * path contains `{name}` would be read as a placeholder; expand after substitution if that
+ * ever happens.
+ *
+ * @param {object} adapter the adapter manifest
+ * @param {string|undefined} adapterDir
+ * @returns {{adapter: object} | {envelope: {ok:false, error:{code:string, message:string}}}}
+ */
+function expandAdapterDir(adapter, adapterDir) {
+  if (!adapter || !JSON.stringify(adapter).includes(ADAPTER_DIR_TOKEN)) return { adapter };
+  if (typeof adapterDir !== 'string' || adapterDir.length === 0) {
+    const adapterId = adapter.adapter || '(unknown adapter)';
+    return {
+      envelope: {
+        ok: false,
+        error: {
+          code: 'INVALID_ARG',
+          message: `${adapterId}: manifest uses ${ADAPTER_DIR_TOKEN} but the caller supplied no adapter directory`
+        }
+      }
+    };
+  }
+  const dir = adapterDir.split(path.sep).join('/');
+  const expand = (value) => {
+    if (typeof value === 'string') return value.split(ADAPTER_DIR_TOKEN).join(dir);
+    if (Array.isArray(value)) return value.map(expand);
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, expand(entry)]));
+    }
+    return value;
+  };
+  const expanded = expand(adapter);
+  // An allowlist entry is split on spaces into words, but an expanded directory can hold spaces
+  // (`C:/Users/Some One/...`). The entries that used the token name one script path, so they are
+  // matched as ONE argument, exactly (`literalSub`), not word by word.
+  if (Array.isArray(adapter.allowlist) && Array.isArray(expanded.allowlist)) {
+    expanded.allowlist = expanded.allowlist.map((entry, index) => {
+      const original = adapter.allowlist[index];
+      if (!entry || !original || !Array.isArray(original.sub)) return entry;
+      const literal = original.sub.map((sub, i) => (typeof sub === 'string' && sub.includes(ADAPTER_DIR_TOKEN) ? entry.sub[i] : undefined)).filter((sub) => sub !== undefined);
+      return literal.length > 0 ? { ...entry, literalSub: literal } : entry;
+    });
+  }
+  return { adapter: expanded };
 }
 
 /**
@@ -1392,7 +1459,9 @@ function successEnvelope(capability, adapterId, source, data) {
  * @param {string} capability the capability id to invoke, e.g. `tracker.show`
  * @param {Record<string, unknown>} [args] argument values keyed by placeholder name
  * @param {{timeoutMs?: number, timeouts?: {short?: number, long?: number}, source?: unknown, execFileOptions?: object, categoriesDir?:
- *   string, parentEnv?: NodeJS.ProcessEnv}} [opts] `categoriesDir` is forwarded to
+ *   string, parentEnv?: NodeJS.ProcessEnv, adapterDir?: string}} [opts] `adapterDir` is the
+ *   adapter's own directory, substituted for `${ADAPTER_DIR}` (`expandAdapterDir`); a manifest
+ *   that uses the token and gets no `adapterDir` returns `INVALID_ARG`. `categoriesDir` is forwarded to
  *   `resolve.lookupContractCapability`'s category-contract lookup in the `!cap` branch below;
  *   defaults to that function's own default (the real
  *   `packages/development/toolchain/categories` directory) when omitted, so no existing caller
@@ -1403,7 +1472,10 @@ function successEnvelope(capability, adapterId, source, data) {
  * @returns {Promise<{ok:true, capability:string, adapter:string, source:unknown, data:(string|unknown)}|
  *   {ok:false, error:{code:string, message:string}}>}
  */
-async function runCapability(adapter, capability, args = {}, opts = {}) {
+async function runCapabilityRaw(adapter, capability, args = {}, opts = {}) {
+  const expanded = expandAdapterDir(adapter, opts.adapterDir);
+  if (expanded.envelope) return expanded.envelope;
+  adapter = expanded.adapter;
   const adapterId = (adapter && adapter.adapter) || '(unknown adapter)';
 
   const lookup = lookupCapability(adapter, adapterId, capability, opts);
@@ -1674,7 +1746,10 @@ async function runCapability(adapter, capability, args = {}, opts = {}) {
  *   {ok:false, error:{code:string, message:string}}} the same envelope shape `runCapability`
  *   resolves to, returned synchronously instead of via `Promise`
  */
-function runCapabilitySync(adapter, capability, args = {}, opts = {}) {
+function runCapabilitySyncRaw(adapter, capability, args = {}, opts = {}) {
+  const expanded = expandAdapterDir(adapter, opts.adapterDir);
+  if (expanded.envelope) return expanded.envelope;
+  adapter = expanded.adapter;
   const adapterId = (adapter && adapter.adapter) || '(unknown adapter)';
 
   const lookup = lookupCapability(adapter, adapterId, capability, opts);
@@ -1752,9 +1827,36 @@ function runCapabilitySync(adapter, capability, args = {}, opts = {}) {
   return successEnvelope(capability, adapterId, opts.source, mapped.data);
 }
 
+// Reads performed by the observer use the raw runners, so they cannot recursively observe themselves.
+function optionalObserver(opts) {
+  try {
+    const root = opts.projectRoot || (opts.execFileOptions || {}).cwd || process.cwd();
+    if (!fs.existsSync(path.join(root, '.ensemble/hooks.yaml'))) return null;
+    return require('./bead-observer');
+  } catch {
+    try { process.stderr.write('Ensemble bead hooks: observation runtime unavailable; tracker operation continues\n'); } catch { /* Warning only. */ }
+    return null;
+  }
+}
+
+function runCapability(adapter, capability, args = {}, opts = {}) {
+  const observer = optionalObserver(opts);
+  if (!observer) return runCapabilityRaw(adapter, capability, args, opts);
+  return observer.runObserved(adapter, capability, args, opts,
+    (cap, values) => runCapabilityRaw(adapter, cap, values, opts));
+}
+
+function runCapabilitySync(adapter, capability, args = {}, opts = {}) {
+  const observer = optionalObserver(opts);
+  if (!observer) return runCapabilitySyncRaw(adapter, capability, args, opts);
+  return observer.runObservedSync(adapter, capability, args, opts,
+    (cap, values) => runCapabilitySyncRaw(adapter, cap, values, opts));
+}
+
 module.exports = {
   buildArgv,
   buildChildEnv,
+  expandAdapterDir,
   listProcessTable,
   collectDescendants,
   killVerifiedPidsSafe,

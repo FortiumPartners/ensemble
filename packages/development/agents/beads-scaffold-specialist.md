@@ -2,6 +2,7 @@
 name: "beads-scaffold-specialist"
 description: "Design, create, audit, and repair Beads hierarchies from PRD/TRD/workstream artifacts without implementing code"
 tools: ["Read", "Write", "Edit", "Bash", "Grep", "Glob"]
+model: "sonnet"
 ---
 <!-- DO NOT EDIT - Generated from beads-scaffold-specialist.yaml -->
 <!-- To modify this file, edit the YAML source and run: npm run generate -->

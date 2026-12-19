@@ -4,6 +4,7 @@ description: >-
   Drive PRD acceptance criteria to green via an outside-in, red-gated Reqnroll +
   xUnit test-first loop
 disable-model-invocation: true
+model: opus
 metadata:
   version: 1.0.0
   category: testing

@@ -79,7 +79,7 @@ import { TransformResult } from '../types';
 const LIB_DIR = 'packages/development/lib';
 
 /** Entry-point .js modules, relative to LIB_DIR — seeds for require-closure walking. */
-const ENTRY_FILES = ['trd-cli.js', 'trd-graph-cli.js', 'prd-cli.js', 'pr-review-cli.js', 'pr-review-prepare-cli.js', 'pr-review-beads-cli.js', 'pr-review-clear-cli.js', 'pr-review-carry-hash-cli.js', 'review-run-cli.js', 'local-ci-cli.js', 'issue-run-index-cli.js', 'run-index-cli.js', 'toolchain-cli.js', 'review-eval-guard.js'];
+const ENTRY_FILES = ['trd-cli.js', 'trd-graph-cli.js', 'prd-cli.js', 'pr-review-cli.js', 'pr-review-prepare-cli.js', 'pr-review-beads-cli.js', 'pr-review-clear-cli.js', 'pr-review-carry-hash-cli.js', 'review-run-cli.js', 'local-ci-cli.js', 'issue-run-index-cli.js', 'run-index-cli.js', 'toolchain-cli.js', 'review-eval-guard.js', 'ensemble-cli.js'];
 
 /**
  * Data directory (relative to sourceRoot) the vendored toolchain modules read at runtime via
@@ -96,11 +96,26 @@ const TOOLCHAIN_SUBDIR = 'toolchain';
  * requires via '../complexity-analyzer' for secret redaction. */
 const COMPLEXITY_ANALYZER_FILE = 'complexity-analyzer.js';
 
-/** Shell scripts vendored as-is, no dependency walking (src relative to sourceRoot). */
+/**
+ * Non-JavaScript files vendored as-is, no dependency walking (src relative to sourceRoot): shell
+ * scripts, plus the data files a vendored module reads by path. `team-defaults.js` resolves
+ * `../skills/ensemble-configure-team/references/team-configuration.yaml` from its own directory
+ * (`packages/development/lib/team-defaults.js:13-16`), so the vendored copy only finds it when
+ * that YAML sits at `vendor/skills/...` beside `vendor/lib/`.
+ */
 const SCRIPT_FILES: Array<{ src: string; dest: string }> = [
   {
     src: 'packages/git/skills/git-town/scripts/validate-git-town.sh',
     dest: 'vendor/scripts/validate-git-town.sh',
+  },
+  {
+    src: 'packages/development/skills/ensemble-configure-team/references/team-configuration.yaml',
+    dest: 'vendor/skills/ensemble-configure-team/references/team-configuration.yaml',
+  },
+  // `implement pr` renders its pull-request body from this file, read beside `verbs/` at run time.
+  {
+    src: 'packages/development/lib/engine/templates/pr-body.md',
+    dest: 'vendor/lib/engine/templates/pr-body.md',
   },
 ];
 

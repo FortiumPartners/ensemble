@@ -200,6 +200,13 @@ describe('collectSizes', () => {
   });
 });
 
+test('countWords leaves a front-matter model: line out, and counts the same words anywhere else', () => {
+  const plain = '---\nname: a\nmetadata:\n  v: 1\n---\nbody here';
+  expect(countWords('---\nname: a\nmodel: "opus"\nmetadata:\n  v: 1\n---\nbody here')).toBe(countWords(plain));
+  expect(countWords('---\nname: a\n---\nmodel: opus\nx')).toBe(7); // after the front matter it is prompt text
+  expect(countWords('body\nmodel: opus\n')).toBe(3); // no front matter at all
+});
+
 test('countWords matches wc -w semantics', () => {
   expect(countWords('a  b\n\tc ')).toBe(3);
   expect(countWords('')).toBe(0);

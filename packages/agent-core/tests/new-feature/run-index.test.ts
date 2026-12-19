@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -91,6 +91,35 @@ describe("findActive (TRD-002)", () => {
 
   it("returns undefined when no run exists yet", () => {
     expect(findActive(root)).toBeUndefined();
+  });
+
+  // Issue 491/174: run records are tracked in git and carry the absolute projectRoot of the machine that wrote them.
+  it("ignores an active record written for another project root (a committed record from another machine)", () => {
+    const foreign = createRun(root, "foreign run");
+    const file = join(runsDir(root), `${foreign.runId}.json`);
+    const record = JSON.parse(readFileSync(file, "utf8")) as RunRecord;
+    writeFileSync(file, JSON.stringify({ ...record, projectRoot: "/Users/someone-else/Development/other-checkout" }, null, 2));
+
+    expect(findActive(root)).toBeUndefined();
+  });
+
+  it("still returns this project's own active run next to a foreign one", () => {
+    const own = createRun(root, "own run");
+    const foreignFile = join(runsDir(root), "f00dfeedf00dfeed.json");
+    writeFileSync(foreignFile, JSON.stringify({ ...own, runId: "f00dfeedf00dfeed", projectRoot: "/elsewhere/checkout" }, null, 2));
+
+    expect(findActive(root)?.runId).toBe(own.runId);
+  });
+
+  it("matches the root when it is reached through a symlink", () => {
+    const run = createRun(root, "own run");
+    const link = `${root}-link`;
+    symlinkSync(root, link);
+    try {
+      expect(findActive(link)?.runId).toBe(run.runId);
+    } finally {
+      rmSync(link, { force: true });
+    }
   });
 });
 

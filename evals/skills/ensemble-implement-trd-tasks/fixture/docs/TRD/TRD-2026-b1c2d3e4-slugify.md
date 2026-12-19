@@ -15,6 +15,32 @@ ensemble_implement_trd_beads:
 
 A tiny slug helper in two shippable steps.
 
+## Team
+
+The eval loads the `development` and `git` plugins only, so the roster names agents `development` ships. The default roster also
+names `code-reviewer`, `test-runner` and `product-management-orchestrator`, which no plugin the session holds provides, and the
+engine refuses a roster naming an agent that is not registered.
+
+```yaml
+team:
+  roles:
+    - name: lead
+      agent: tech-lead-orchestrator
+      owns: [planning]
+    - name: architect
+      agent: architect
+      owns: [design]
+    - name: builder
+      agents: [backend-developer]
+      owns: [implementation]
+    - name: documentation
+      agent: documentation-specialist
+      owns: [docs]
+    - name: advisor
+      agent: advisor
+      owns: [oversight]
+```
+
 ## Master Task List
 
 ### PR 1: Core slugify

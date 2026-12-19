@@ -1,6 +1,7 @@
 ---
 name: ensemble-create-trd
 description: "Create Technical Requirements Document from PRD with architecture design and adversarial review; --parser-tables emits Foreman parser-compatible tables instead"
+model: "opus"
 metadata:
   version: "3.6.0"
   category: planning

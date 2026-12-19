@@ -47,6 +47,24 @@ const CLI = path.join(__dirname, '..', '..', 'packages', 'development', 'lib', '
 
 const tempDirs = [];
 
+// `env: {}` makes getUserToolchainConfigPath fall back to os.homedir()/.config, so without
+// this the resolution tests read whatever ~/.config/ensemble/toolchain.yaml the machine
+// running them has (e.g. `workflow: plain-git`) and fail on any host with a user config.
+// Jest gives each test file a copy of process.env, so setting HOME here would never reach
+// os.homedir(); stub it instead. It isolates every `env: {}` call in this file. Tests that spawn the CLI pass their own env and are unaffected.
+let homedirSpy;
+let isolatedHome;
+
+beforeAll(() => {
+  isolatedHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ensemble-toolchain-detect-home-'));
+  homedirSpy = jest.spyOn(os, 'homedir').mockReturnValue(isolatedHome);
+});
+
+afterAll(() => {
+  homedirSpy.mockRestore();
+  fs.rmSync(isolatedHome, { recursive: true, force: true });
+});
+
 afterEach(() => {
   __resetDetectionCachesForTests();
   while (tempDirs.length > 0) {

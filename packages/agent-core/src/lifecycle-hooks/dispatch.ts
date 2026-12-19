@@ -11,7 +11,8 @@
  * The dispatcher never touches the command's own outcome.
  */
 
-import type { Handler, HandlerOutcome, HooksConfig, PromptHandler, ShellHandler } from "./types";
+import type { BeadLifecycleEvent, Handler, HandlerOutcome, HooksConfig, PromptHandler, ShellHandler } from "./types";
+import { serializeBeadEvent } from "./payload";
 
 /** The two runners the dispatcher calls; both settle with an outcome and should never throw. */
 export interface HandlerRunners {
@@ -86,4 +87,57 @@ export async function dispatchHandlers(input: DispatchInput): Promise<DispatchRe
     outcomes.push(outcome);
   }
   return { blocked: false, outcomes };
+}
+
+export interface BeadDispatchInput {
+  /** The validated hooks, or undefined when the project has none or is untrusted. */
+  config: HooksConfig | undefined;
+  event: BeadLifecycleEvent;
+  runners: HandlerRunners;
+}
+
+export interface BeadDispatchResult {
+  /** One outcome per handler that ran, in run order. */
+  outcomes: HandlerOutcome[];
+  /** One line per handler that did not succeed; the caller shows these and carries on. */
+  warnings: string[];
+}
+
+/**
+ * Observational dispatch for a bead event. The caller's bead operation must
+ * never depend on this: it does not throw, never reports a block (a handler's
+ * `on_error` is ignored here), runs every selected handler in order, and
+ * turns each failure into a warning. Nothing is returned that a caller could
+ * use to change the operation. Default-deny: no config or no selection runs
+ * nothing.
+ *
+ * "Observational" means handlers never veto, roll back, change or determine
+ * the tracker result. It does NOT promise zero caller latency: handlers run
+ * serially and are awaited, each up to its own timeout (shell default
+ * DEFAULT_SHELL_TIMEOUT_MS, prompt default DEFAULT_PROMPT_TIMEOUT_MS), so the
+ * worst-case added delay is the sum of the selected handlers' timeouts. A
+ * caller that cannot afford that delay must bound its own wait. Delivery is
+ * deliberately not fire-and-forget, so an event is not lost when the process
+ * exits. A runtime observer should wrap `buildBeadEvent` and this call in one
+ * try/catch so nothing here can fail the bead operation.
+ */
+export async function dispatchBeadEvent(input: BeadDispatchInput): Promise<BeadDispatchResult> {
+  const { config, event, runners } = input;
+  const result: BeadDispatchResult = { outcomes: [], warnings: [] };
+  try {
+    const names = config?.events && Object.hasOwn(config.events, event.event) ? config.events[event.event] ?? [] : [];
+    if (!config || names.length === 0) return result;
+    const eventJson = serializeBeadEvent(event);
+    for (const name of names) {
+      const { outcome } = await runOne(name, config, eventJson, runners);
+      result.outcomes.push(outcome);
+      if (outcome.status !== "succeeded") {
+        const detail = outcome.message ? `: ${outcome.message}` : "";
+        result.warnings.push(`${event.event} handler "${name}" ${outcome.status}${detail}`);
+      }
+    }
+  } catch (err) {
+    result.warnings.push(`${event.event} dispatch error: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  return result;
 }

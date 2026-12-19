@@ -7,7 +7,7 @@ metadata:
   version: 4.0.0
   lastUpdated: "2026-10-27"
   category: quality
-  model: high
+  model: medium
   # READ-ONLY (TRD-020, AC-004-3). A reviewer that can edit the tree is not a
   # reviewer: Write and Edit are deliberately absent, and Bash is for reading
   # (git show, grep, test output), never for writing files.
