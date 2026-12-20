@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const yaml = require('js-yaml');
 const { findUntracked, findingKey, failureKey, isId, isCount } = require('../lib/local-ci-sweep');
 
 const finding = { prNumber: 12, commentId: 345, body: 'nit' };
@@ -125,6 +126,39 @@ describe('hosted CI and background-work guarantees', () => {
       expect(text).toMatch(/^ {2}pull_request:$/m);
       expect(text).toMatch(/^ {2}push:$/m);
     }
+  });
+
+  // Fork-local. The fork's default branch is `live`, and a workflow whose `branches:` filter
+  // omits it runs neither on a push to the default branch nor on a PR into it -- which is every
+  // PR. Fixing the triggers is not enough on its own: moving the default again would silently
+  // reopen the same gap, so this asserts the invariant rather than the edit.
+  test('every branch-filtered workflow covers the default branch', () => {
+    const dir = path.join(__dirname, '..', '..', '..', '.github', 'workflows');
+    const DEFAULT_BRANCH = 'live';
+    // opencode-generate's push list is deliberately scoped to feature/opencode-*, so only its
+    // pull_request filter is checked; the others are checked wherever they carry a list.
+    const gating = {
+      'validate.yml': ['push'],
+      'generated-drift.yml': ['pull_request', 'push'],
+      'pi-generate.yml': ['pull_request', 'push'],
+      'codex-generate.yml': ['pull_request', 'push'],
+      'secret-scan.yml': ['pull_request', 'push'],
+      'codeql.yml': ['pull_request', 'push'],
+      'opencode-generate.yml': ['pull_request'],
+    };
+    const missing = [];
+    for (const [name, events] of Object.entries(gating)) {
+      const doc = yaml.load(fs.readFileSync(path.join(dir, name), 'utf8'));
+      // `on:` parses as the boolean true under YAML 1.1, which js-yaml follows.
+      const on = doc.on ?? doc[true];
+      expect(on).toBeTruthy();
+      for (const event of events) {
+        const branches = on[event] && on[event].branches;
+        expect(Array.isArray(branches)).toBe(true);
+        if (!branches.includes(DEFAULT_BRANCH)) missing.push(`${name}:${event}`);
+      }
+    }
+    expect(missing).toEqual([]);
   });
 
   test.each([
