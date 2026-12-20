@@ -128,37 +128,49 @@ describe('hosted CI and background-work guarantees', () => {
     }
   });
 
-  // Fork-local. The fork's default branch is `live`, and a workflow whose `branches:` filter
-  // omits it runs neither on a push to the default branch nor on a PR into it -- which is every
-  // PR. Fixing the triggers is not enough on its own: moving the default again would silently
-  // reopen the same gap, so this asserts the invariant rather than the edit.
-  test('every branch-filtered workflow covers the default branch', () => {
+  // Fork-local. A workflow whose `branches:` filter omits the fork's default branch runs neither
+  // on a push to it nor on a PR into it -- which is every PR. The invariant asserted here is
+  // CONSISTENCY, not a particular branch name: every branch-filtered trigger must carry the same
+  // set, so adding a branch to six workflows and missing the seventh fails.
+  //
+  // Deriving the default branch is deliberately NOT done. `git symbolic-ref refs/remotes/origin/HEAD`
+  // is a cached pointer that is not refreshed when the default moves -- measured here on 2026-12-20,
+  // it still answered `origin/main` hours after the default became `live`, so a guard trusting it
+  // would assert the wrong branch. The GitHub API knows, and a unit test does not get the network.
+  // Consistency needs neither: whoever moves the default updates the lists, and a partial update
+  // is what this catches.
+  //
+  // The directory is SCANNED rather than enumerated. An earlier draft listed the seven files it
+  // had just edited, which could not see `pr-size.yml` (stuck on [main, dev]) or `test.yml`, and
+  // would never see a workflow added later.
+  test('branch-filtered workflows all gate on the same branches', () => {
     const dir = path.join(__dirname, '..', '..', '..', '.github', 'workflows');
-    const DEFAULT_BRANCH = 'live';
-    // opencode-generate's push list is deliberately scoped to feature/opencode-*, so only its
-    // pull_request filter is checked; the others are checked wherever they carry a list.
-    const gating = {
-      'validate.yml': ['push'],
-      'generated-drift.yml': ['pull_request', 'push'],
-      'pi-generate.yml': ['pull_request', 'push'],
-      'codex-generate.yml': ['pull_request', 'push'],
-      'secret-scan.yml': ['pull_request', 'push'],
-      'codeql.yml': ['pull_request', 'push'],
-      'opencode-generate.yml': ['pull_request'],
+    // Deliberate exceptions, each with the reason it is not part of the common set.
+    const EXCEPTIONS = {
+      'release-gate.yml': {
+        pull_request: 'the dev -> main release PR gate, main-only by design (see its header)',
+      },
+      'opencode-generate.yml': {
+        push: 'deliberately scoped to feature/opencode-* branches',
+      },
     };
-    const missing = [];
-    for (const [name, events] of Object.entries(gating)) {
-      const doc = yaml.load(fs.readFileSync(path.join(dir, name), 'utf8'));
+    const filtered = [];
+    for (const name of fs.readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
       // `on:` parses as the boolean true under YAML 1.1, which js-yaml follows.
-      const on = doc.on ?? doc[true];
-      expect(on).toBeTruthy();
-      for (const event of events) {
-        const branches = on[event] && on[event].branches;
-        expect(Array.isArray(branches)).toBe(true);
-        if (!branches.includes(DEFAULT_BRANCH)) missing.push(`${name}:${event}`);
+      const doc = yaml.load(fs.readFileSync(path.join(dir, name), 'utf8'));
+      const on = doc && (doc.on ?? doc[true]);
+      if (!on || typeof on !== 'object') continue;
+      for (const [event, cfg] of Object.entries(on)) {
+        if (!cfg || typeof cfg !== 'object' || !Array.isArray(cfg.branches)) continue;
+        if (EXCEPTIONS[name] && EXCEPTIONS[name][event]) continue;
+        filtered.push({ where: `${name}:${event}`, branches: [...cfg.branches].sort().join(',') });
       }
     }
-    expect(missing).toEqual([]);
+    // A scan that matched nothing would pass vacuously; these workflows exist.
+    expect(filtered.length).toBeGreaterThanOrEqual(7);
+    const sets = [...new Set(filtered.map((f) => f.branches))];
+    const detail = filtered.map((f) => `${f.where} = [${f.branches}]`).join('; ');
+    expect(`${sets.length} distinct branch set(s): ${detail}`).toBe(`1 distinct branch set(s): ${detail}`);
   });
 
   test.each([
