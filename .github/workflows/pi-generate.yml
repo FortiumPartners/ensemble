@@ -2,9 +2,9 @@ name: Pi Generate
 
 on:
   pull_request:
-    branches: [main, dev]
+    branches: [main, dev, live]
   push:
-    branches: [main, dev]
+    branches: [main, dev, live]
 
 concurrency:
   group: pi-generate-${{ github.ref }}
