@@ -129,21 +129,32 @@ describe('hosted CI and background-work guarantees', () => {
   });
 
   // Fork-local. A workflow whose `branches:` filter omits the fork's default branch runs neither
-  // on a push to it nor on a PR into it -- which is every PR. The invariant asserted here is
-  // CONSISTENCY, not a particular branch name: every branch-filtered trigger must carry the same
-  // set, so adding a branch to six workflows and missing the seventh fails.
+  // on a push to it nor on a PR into it -- which is every PR. TWO assertions are made, because
+  // each one alone is blind to a regression the other catches:
   //
-  // Deriving the default branch is deliberately NOT done. `git symbolic-ref refs/remotes/origin/HEAD`
-  // is a cached pointer that is not refreshed when the default moves -- measured here on 2026-12-20,
-  // it still answered `origin/main` hours after the default became `live`, so a guard trusting it
-  // would assert the wrong branch. The GitHub API knows, and a unit test does not get the network.
-  // Consistency needs neither: whoever moves the default updates the lists, and a partial update
-  // is what this catches.
+  //   1. CONSISTENCY -- every branch-filtered trigger carries the same set. Catches a PARTIAL
+  //      update: adding a branch to six workflows and missing the seventh. This is how
+  //      `pr-size.yml` sat on [main, dev] while six others moved.
+  //   2. The common set CONTAINS `DEFAULT_BRANCH`. Catches a UNIFORM regression: reverting every
+  //      workflow together leaves one distinct set, which assertion 1 passes happily with the
+  //      default branch covered nowhere. That hole was found by ablating assertion 1 on its own.
+  //
+  // What this does NOT catch, stated plainly rather than implied: the default branch moving while
+  // no workflow changes. The lists would still agree and still contain `live`, so both assertions
+  // pass while nothing runs on the new default. Settling that needs the repository's real default
+  // branch, and the two offline sources are both wrong for it -- `git symbolic-ref
+  // refs/remotes/origin/HEAD` is a cached pointer no fetch refreshes (measured 2026-12-20: it
+  // still answered `origin/main` hours after the default became `live`), and a unit test gets no
+  // network to ask the API. That check belongs in CI, where `gh` is authenticated:
+  // https://github.com/FortiumPartners/ensemble/issues/163
+  //
+  // So `DEFAULT_BRANCH` below is a PIN that a human updates when the default moves. Getting it
+  // wrong fails loudly rather than passing quietly, which is the behaviour worth having.
   //
   // The directory is SCANNED rather than enumerated. An earlier draft listed the seven files it
   // had just edited, which could not see `pr-size.yml` (stuck on [main, dev]) or `test.yml`, and
   // would never see a workflow added later.
-  test('branch-filtered workflows all gate on the same branches', () => {
+  test('branch-filtered workflows all gate on the same branches, including the default', () => {
     const dir = path.join(__dirname, '..', '..', '..', '.github', 'workflows');
     // Deliberate exceptions, each with the reason it is not part of the common set.
     const EXCEPTIONS = {
@@ -168,9 +179,20 @@ describe('hosted CI and background-work guarantees', () => {
     }
     // A scan that matched nothing would pass vacuously; these workflows exist.
     expect(filtered.length).toBeGreaterThanOrEqual(7);
-    const sets = [...new Set(filtered.map((f) => f.branches))];
     const detail = filtered.map((f) => `${f.where} = [${f.branches}]`).join('; ');
+
+    // 1. Consistency: a partial update leaves more than one distinct set.
+    const sets = [...new Set(filtered.map((f) => f.branches))];
     expect(`${sets.length} distinct branch set(s): ${detail}`).toBe(`1 distinct branch set(s): ${detail}`);
+
+    // 2. Coverage: a uniform revert keeps one set and would otherwise pass.
+    const DEFAULT_BRANCH = 'live';
+    const without = filtered
+      .filter((f) => !f.branches.split(',').includes(DEFAULT_BRANCH))
+      .map((f) => f.where);
+    expect(`${without.length} trigger(s) missing '${DEFAULT_BRANCH}': ${detail}`).toBe(
+      `0 trigger(s) missing '${DEFAULT_BRANCH}': ${detail}`
+    );
   });
 
   test.each([
