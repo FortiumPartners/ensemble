@@ -6,9 +6,9 @@ name: Generated Drift
 
 on:
   pull_request:
-    branches: [main, dev, live]
+    branches: [main, dev]
   push:
-    branches: [main, dev, live]
+    branches: [main, dev]
 
 concurrency:
   group: generated-drift-${{ github.ref }}

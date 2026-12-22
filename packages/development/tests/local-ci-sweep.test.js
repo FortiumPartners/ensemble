@@ -157,6 +157,9 @@ describe('hosted CI and background-work guarantees', () => {
   test('branch-filtered workflows all gate on the same branches, including the default', () => {
     const dir = path.join(__dirname, '..', '..', '..', '.github', 'workflows');
     // Deliberate exceptions, each with the reason it is not part of the common set.
+    // An exception REMOVES a trigger from both assertions below, so every entry is a hole in
+    // the coverage this test claims. Adding one must be a deliberate act with a reason, which
+    // is what EXPECTED_EXCEPTION_COUNT forces: a new entry fails until someone updates it.
     const EXCEPTIONS = {
       'release-gate.yml': {
         pull_request: 'the dev -> main release PR gate, main-only by design (see its header)',
@@ -164,7 +167,27 @@ describe('hosted CI and background-work guarantees', () => {
       'opencode-generate.yml': {
         push: 'deliberately scoped to feature/opencode-* branches',
       },
+      // Both of these depend on scripts/bump-pi-version-if-changed.js, which merge-bases
+      // against origin/main rather than the PR target. Running them on `live` would compare
+      // against the wrong base, so they stay on [main, dev] until that baseline is fixed.
+      // Tracked: https://github.com/FortiumPartners/ensemble/issues/163
+      'pi-generate.yml': {
+        pull_request: 'version-drift baseline is pinned to origin/main (#163)',
+        push: 'version-drift baseline is pinned to origin/main (#163)',
+      },
+      'generated-drift.yml': {
+        pull_request: 'inherits the same origin/main baseline via generate:pi (#163)',
+        push: 'inherits the same origin/main baseline via generate:pi (#163)',
+      },
     };
+    const EXPECTED_EXCEPTION_COUNT = 6;
+    const exceptionCount = Object.values(EXCEPTIONS).reduce((n, ev) => n + Object.keys(ev).length, 0);
+    const exceptionList = Object.entries(EXCEPTIONS)
+      .flatMap(([f, ev]) => Object.entries(ev).map(([e, why]) => `${f}:${e} (${why})`))
+      .join('; ');
+    expect(`${exceptionCount} exception(s): ${exceptionList}`).toBe(
+      `${EXPECTED_EXCEPTION_COUNT} exception(s): ${exceptionList}`
+    );
     const filtered = [];
     for (const name of fs.readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
       // `on:` parses as the boolean true under YAML 1.1, which js-yaml follows.
