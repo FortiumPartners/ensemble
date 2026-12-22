@@ -2,7 +2,7 @@ name: OpenCode Generate
 
 on:
   pull_request:
-    branches: [main, dev]
+    branches: [main, dev, live]
   push:
     branches:
       - 'feature/opencode-*'

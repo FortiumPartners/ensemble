@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const yaml = require('js-yaml');
 const { findUntracked, findingKey, failureKey, isId, isCount } = require('../lib/local-ci-sweep');
 
 const finding = { prNumber: 12, commentId: 345, body: 'nit' };
@@ -125,6 +126,96 @@ describe('hosted CI and background-work guarantees', () => {
       expect(text).toMatch(/^ {2}pull_request:$/m);
       expect(text).toMatch(/^ {2}push:$/m);
     }
+  });
+
+  // Fork-local. A workflow whose `branches:` filter omits the fork's default branch runs neither
+  // on a push to it nor on a PR into it -- which is every PR. TWO assertions are made, because
+  // each one alone is blind to a regression the other catches:
+  //
+  //   1. CONSISTENCY -- every branch-filtered trigger carries the same set. Catches a PARTIAL
+  //      update: adding a branch to six workflows and missing the seventh. This is how
+  //      `pr-size.yml` sat on [main, dev] while six others moved.
+  //   2. The common set CONTAINS `DEFAULT_BRANCH`. Catches a UNIFORM regression: reverting every
+  //      workflow together leaves one distinct set, which assertion 1 passes happily with the
+  //      default branch covered nowhere. That hole was found by ablating assertion 1 on its own.
+  //
+  // What this does NOT catch, stated plainly rather than implied: the default branch moving while
+  // no workflow changes. The lists would still agree and still contain `live`, so both assertions
+  // pass while nothing runs on the new default. Settling that needs the repository's real default
+  // branch, and the two offline sources are both wrong for it -- `git symbolic-ref
+  // refs/remotes/origin/HEAD` is a cached pointer no fetch refreshes (measured 2026-12-20: it
+  // still answered `origin/main` hours after the default became `live`), and a unit test gets no
+  // network to ask the API. That check belongs in CI, where `gh` is authenticated:
+  // https://github.com/FortiumPartners/ensemble/issues/163
+  //
+  // So `DEFAULT_BRANCH` below is a PIN that a human updates when the default moves. Getting it
+  // wrong fails loudly rather than passing quietly, which is the behaviour worth having.
+  //
+  // The directory is SCANNED rather than enumerated. An earlier draft listed the seven files it
+  // had just edited, which could not see `pr-size.yml` (stuck on [main, dev]) or `test.yml`, and
+  // would never see a workflow added later.
+  test('branch-filtered workflows all gate on the same branches, including the default', () => {
+    const dir = path.join(__dirname, '..', '..', '..', '.github', 'workflows');
+    // Deliberate exceptions, each with the reason it is not part of the common set.
+    // An exception REMOVES a trigger from both assertions below, so every entry is a hole in
+    // the coverage this test claims. Adding one must be a deliberate act with a reason, which
+    // is what EXPECTED_EXCEPTION_COUNT forces: a new entry fails until someone updates it.
+    const EXCEPTIONS = {
+      'release-gate.yml': {
+        pull_request: 'the dev -> main release PR gate, main-only by design (see its header)',
+      },
+      'opencode-generate.yml': {
+        push: 'deliberately scoped to feature/opencode-* branches',
+      },
+      // Both of these depend on scripts/bump-pi-version-if-changed.js, which merge-bases
+      // against origin/main rather than the PR target. Running them on `live` would compare
+      // against the wrong base, so they stay on [main, dev] until that baseline is fixed.
+      // Tracked: https://github.com/FortiumPartners/ensemble/issues/163
+      'pi-generate.yml': {
+        pull_request: 'version-drift baseline is pinned to origin/main (#163)',
+        push: 'version-drift baseline is pinned to origin/main (#163)',
+      },
+      'generated-drift.yml': {
+        pull_request: 'inherits the same origin/main baseline via generate:pi (#163)',
+        push: 'inherits the same origin/main baseline via generate:pi (#163)',
+      },
+    };
+    const EXPECTED_EXCEPTION_COUNT = 6;
+    const exceptionCount = Object.values(EXCEPTIONS).reduce((n, ev) => n + Object.keys(ev).length, 0);
+    const exceptionList = Object.entries(EXCEPTIONS)
+      .flatMap(([f, ev]) => Object.entries(ev).map(([e, why]) => `${f}:${e} (${why})`))
+      .join('; ');
+    expect(`${exceptionCount} exception(s): ${exceptionList}`).toBe(
+      `${EXPECTED_EXCEPTION_COUNT} exception(s): ${exceptionList}`
+    );
+    const filtered = [];
+    for (const name of fs.readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
+      // `on:` parses as the boolean true under YAML 1.1, which js-yaml follows.
+      const doc = yaml.load(fs.readFileSync(path.join(dir, name), 'utf8'));
+      const on = doc && (doc.on ?? doc[true]);
+      if (!on || typeof on !== 'object') continue;
+      for (const [event, cfg] of Object.entries(on)) {
+        if (!cfg || typeof cfg !== 'object' || !Array.isArray(cfg.branches)) continue;
+        if (EXCEPTIONS[name] && EXCEPTIONS[name][event]) continue;
+        filtered.push({ where: `${name}:${event}`, branches: [...cfg.branches].sort().join(',') });
+      }
+    }
+    // A scan that matched nothing would pass vacuously; these workflows exist.
+    expect(filtered.length).toBeGreaterThanOrEqual(7);
+    const detail = filtered.map((f) => `${f.where} = [${f.branches}]`).join('; ');
+
+    // 1. Consistency: a partial update leaves more than one distinct set.
+    const sets = [...new Set(filtered.map((f) => f.branches))];
+    expect(`${sets.length} distinct branch set(s): ${detail}`).toBe(`1 distinct branch set(s): ${detail}`);
+
+    // 2. Coverage: a uniform revert keeps one set and would otherwise pass.
+    const DEFAULT_BRANCH = 'live';
+    const without = filtered
+      .filter((f) => !f.branches.split(',').includes(DEFAULT_BRANCH))
+      .map((f) => f.where);
+    expect(`${without.length} trigger(s) missing '${DEFAULT_BRANCH}': ${detail}`).toBe(
+      `0 trigger(s) missing '${DEFAULT_BRANCH}': ${detail}`
+    );
   });
 
   test.each([
