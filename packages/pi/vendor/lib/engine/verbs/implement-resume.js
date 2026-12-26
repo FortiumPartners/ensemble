@@ -290,8 +290,16 @@ function readContentTimes(call) {
   // `log.showRoot=false` omits its diff entirely -- probed: a file added by the root commit is
   // absent without this flag and present with it. Anything still committed as the root commit
   // first added it would otherwise have no content time at all.
+  // `--first-parent` answers the question the gate actually asks: when did THIS branch acquire
+  // this content. Without it a merge commit lists no files at all and the commits it brought in
+  // keep their original dates, so source authored Monday, a TRD written Tuesday and a merge on
+  // Wednesday reads as "the TRD is newer" although the branch never held that code when the TRD
+  // was written. Probed: plain, the merge lists nothing and the source keeps the earlier date;
+  // with the flag, the merge reports its files against its first parent and carries its own
+  // date. It can only make a path look NEWER than it is, so the gate stays conservative.
   const log = git(call, [
     'log',
+    '--first-parent',
     '--format=%x01%ct',
     '--name-only',
     '--no-renames',
@@ -365,17 +373,19 @@ function readStaleness({ call, isResume, thresholdHours, trdPath }) {
   const contentTimes = readContentTimes(call);
   if (isResult(contentTimes)) return contentTimes;
 
-  // ONLY a dirty path falls back to mtime, because no commit describes what it now holds. In
-  // practice that is the TRD alone: `readWorktree` excludes the engine's own write to the TRD
-  // from `dirty`, so a modified TRD reaches this check while a modified SOURCE file is refused
-  // upstream as WORKTREE_DIRTY and never gets here.
+  // An UNTRACKED or a DIRTY path falls back to mtime, because no commit describes what it now
+  // holds. Both reach here only as the TRD: `readWorktree` forgives an untracked plan document
+  // and the engine's own write to the TRD, while a modified or new SOURCE file is refused
+  // upstream as WORKTREE_DIRTY. An untracked TRD is an ordinary state, not an error -- it is
+  // what create-trd leaves behind before anything commits it.
   //
-  // A clean path missing from the map is UNKNOWN, never mtime: in a fresh checkout mtime is
-  // checkout time, so treating an absent clean path as "modified just now" would reintroduce
-  // the very false fire this change removes, for exactly the paths the map failed to cover
-  // (#168).
+  // A path that IS tracked and clean but missing from the map is UNKNOWN, never mtime: in a
+  // fresh checkout mtime is checkout time, so treating it as "modified just now" would
+  // reintroduce the very false fire this change removes, for exactly the paths the map failed
+  // to cover (#168).
+  const trackedSet = new Set(tracked);
   const contentSecOf = relative => {
-    if (contentTimes.dirty.has(relative)) return mtimeOf(relative);
+    if (!trackedSet.has(relative) || contentTimes.dirty.has(relative)) return mtimeOf(relative);
     const committed = contentTimes.committed.get(relative);
     return committed === undefined ? null : committed;
   };

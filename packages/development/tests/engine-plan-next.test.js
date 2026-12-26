@@ -834,7 +834,9 @@ describe('the fixture does not make a TRD stale, and the staleness gate still ca
     // rewrites mtimes, so mtime ordering never meant the content had moved (#168). The file must
     // also be COMMITTED, or the change is refused earlier as a dirty worktree instead.
     fs.writeFileSync(path.join(fx.root, 'README.md'), 'changed after the TRD\n');
-    const later = '2030-01-01T00:00:00Z';
+    // A day ahead of the real clock rather than a fixed year: the fixture commits at host time,
+    // so a hard-coded year stops being in the future once it arrives.
+    const later = new Date(Date.now() + 86400000).toISOString();
     execFileSync('git', ['add', '--', 'README.md'], { cwd: fx.root, env: fx.env });
     execFileSync('git', ['commit', '--quiet', '--message', 'change README after the TRD'], {
       cwd: fx.root,

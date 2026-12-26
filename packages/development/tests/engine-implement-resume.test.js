@@ -592,7 +592,7 @@ describe('the staleness gate', () => {
     // Drift is created with a COMMIT, because commit time is what the drift half compares.
     // Before #168 this scenario set mtimes instead, which no longer makes a file newer.
     fs.writeFileSync(path.join(fx.root, 'README.md'), 'fixture: edited after the TRD\n');
-    commitAt(fx, '2030-01-01T00:00:00Z', ['README.md']);
+    commitAt(fx, daysAhead(1).toISOString(), ['README.md']);
     const tracked = trackedPaths(fx.root);
     setMtimes(fx.root, NOW - 3600 * 100, tracked);
     setMtimes(fx.root, NOW - 3600 * 2, ['docs/TRD/widget-engine.md']);
@@ -682,6 +682,23 @@ describe('the staleness gate', () => {
    * the scenario controls which commit last touched which path. A date earlier than the parent's
    * is legal: git stores dates as metadata and does not order them.
    */
+  /**
+   * A timestamp `days` after the real clock, so a scenario needing something "later than the
+   * fixture's own commits" stays correct forever. The fixture commits at host time, so a
+   * hard-coded year would stop being in the future once that year arrived.
+   */
+  function daysAhead(days) {
+    return new Date(Date.now() + days * 86400000);
+  }
+
+  /** Remove a path from the index and commit that, leaving the file on disk and untracked. */
+  function commitRemovalFromIndex(fx, relative) {
+    const { execFileSync } = require('child_process');
+    const git = args => execFileSync('git', args, { cwd: fx.root, env: fx.env, stdio: 'ignore' });
+    git(['rm', '--cached', '--quiet', '--', relative]);
+    git(['commit', '--quiet', '--message', `fixture: untrack ${relative}`]);
+  }
+
   function commitAt(fx, isoDate, relatives) {
     const { execFileSync } = require('child_process');
     const env = { ...fx.env, GIT_AUTHOR_DATE: isoDate, GIT_COMMITTER_DATE: isoDate };
@@ -720,7 +737,7 @@ describe('the staleness gate', () => {
   test('a source file committed AFTER the TRD is still drift', () => {
     const fx = trdRepo();
     fs.writeFileSync(path.join(fx.root, 'README.md'), 'fixture: edited later\n');
-    commitAt(fx, '2030-01-01T00:00:00Z', ['README.md']);
+    commitAt(fx, daysAhead(1).toISOString(), ['README.md']);
 
     // mtime says the TRD is the newer file, so only commit time can find this drift.
     const tracked = trackedPaths(fx.root);
@@ -732,6 +749,92 @@ describe('the staleness gate', () => {
     expect(`${exitCode} ${envelope.status}`).toBe('1 REFUSED');
     expect(envelope.error.message).toContain('newer than the TRD');
     expect(envelope.error.message).toContain('README.md');
+  });
+
+  // Source that reaches the branch through a MERGE keeps the date it was authored on, which can
+  // be earlier than the TRD even though the branch only acquired it afterwards. The walk follows
+  // first parents so the merge reports those files under its own date; without that a merge
+  // commit lists no files at all and the drift is invisible.
+  test('source MERGED in after the TRD is drift, even though it was authored before it', () => {
+    const fx = trdRepo();
+    const { execFileSync } = require('child_process');
+    const git = (args, extraEnv = {}) =>
+      execFileSync('git', args, { cwd: fx.root, env: { ...fx.env, ...extraEnv }, stdio: 'ignore' });
+    const dated = iso => ({ GIT_AUTHOR_DATE: iso, GIT_COMMITTER_DATE: iso });
+    const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
+      cwd: fx.root,
+      encoding: 'utf8',
+      env: fx.env,
+    }).trim();
+
+    // Every date is AHEAD of the fixture's own commits, which the fixture makes at host time.
+    // Dating these in the past instead would leave package.json newer than the TRD, and the
+    // scenario would refuse on that rather than on the merge -- passing whether or not merge
+    // attribution works.
+    //
+    // Authored BEFORE the TRD, on a side branch.
+    git(['switch', '--quiet', '-c', 'side']);
+    fs.writeFileSync(path.join(fx.root, 'README.md'), 'source authored early\n');
+    git(['add', '--', 'README.md']);
+    git(['commit', '--quiet', '--message', 'source, authored early'], dated(daysAhead(1).toISOString()));
+
+    // The TRD moves AFTER that, on the original branch.
+    git(['switch', '--quiet', branch]);
+    fs.writeFileSync(path.join(fx.root, 'docs/TRD/widget-engine.md'), `${trdDoc()}\n<!-- v2 -->\n`);
+    git(['add', '--', 'docs/TRD/widget-engine.md']);
+    git(['commit', '--quiet', '--message', 'the TRD'], dated(daysAhead(2).toISOString()));
+
+    // The merge brings the early source in LATER than the TRD.
+    git(['merge', '--quiet', '--no-ff', '-m', 'merge side', 'side'], dated(daysAhead(3).toISOString()));
+
+    setMtimes(fx.root, NOW - 11, trackedPaths(fx.root));
+
+    const { envelope, exitCode } = run(fx, [], { now: NOW });
+
+    expect(`${exitCode} ${envelope.status}`).toBe('1 REFUSED');
+    expect(envelope.error.message).toContain('README.md');
+  });
+
+  // An UNTRACKED TRD is a supported state, not an error: `readWorktree` forgives an untracked
+  // plan document, so a TRD written by create-trd and not yet committed reaches this gate. It has
+  // no commit time by definition, so it is judged by its mtime like a dirty one. Judging it
+  // UNKNOWN instead would refuse the whole run right after the TRD was authored.
+  test('an UNTRACKED TRD is judged by its mtime, not refused for having no commit', () => {
+    // The TRD is written AFTER the repository is committed, so it has no commit at all. Building
+    // it by hand rather than with `trdRepo`, which commits every file it is given: untracking a
+    // file that WAS committed leaves it in the history walk with the removal commit's time, so
+    // such a fixture passes whether or not the untracked path is handled.
+    //
+    // `docs/TRD/.gitkeep` is tracked so git names the untracked TRD individually; with the whole
+    // directory untracked git collapses the report to `?? docs/`, which the plan-document
+    // exemption cannot match. Real trees hold tracked content there.
+    const fx = makeRepo({
+      files: {
+        'README.md': 'fixture\n',
+        'docs/TRD/.gitkeep': '',
+        'package.json': '{"name":"fixture","private":true}\n',
+      },
+      init: false,
+    });
+    const tracker = fixtureTracker(fx.root, { issues: [] });
+    initRepo(fx);
+    fs.writeFileSync(path.join(fx.root, 'docs/TRD/widget-engine.md'), trdDoc());
+    fx.tracker = tracker;
+    // Its mtime must sit after the source files' commits, which the fixture makes at host time,
+    // or the run refuses on genuine drift and says nothing about the untracked path.
+    setMtimes(fx.root, Math.floor(daysAhead(1).getTime() / 1000), ['docs/TRD/widget-engine.md']);
+
+    const { envelope, exitCode } = run(fx, [], { now: NOW });
+
+    // Guard the premise: the file must really be untracked, or this proves nothing.
+    expect(trackedPaths(fx.root)).not.toContain('docs/TRD/widget-engine.md');
+    // Name the refusal in the failure, so a red here says WHICH gate stopped the run.
+    expect(
+      `${exitCode} ${envelope.status} ${envelope.error ? envelope.error.code : ''} ${
+        envelope.error && envelope.error.details ? JSON.stringify(envelope.error.details) : ''
+      }`.trim()
+    ).toBe('0 OK');
+    expect(envelope.data.STALENESS.staleDrift).toBe(false);
   });
 
   // Pins WHY the drift comparison may assume committed content: an uncommitted SOURCE file never
@@ -777,12 +880,12 @@ describe('the staleness gate', () => {
     // By commit time alone README is newer than the TRD, so only the dirty TRD's own mtime can
     // make this tree read as current.
     fs.writeFileSync(path.join(fx.root, 'README.md'), 'fixture: committed later\n');
-    commitAt(fx, '2030-01-01T00:00:00Z', ['README.md']);
+    commitAt(fx, daysAhead(1).toISOString(), ['README.md']);
 
     // Change ONLY the choices block, so the edit is the engine's own write.
     fs.writeFileSync(path.join(fx.root, 'docs/TRD/widget-engine.md'), trdDocWithChoices(true));
-    const FAR_FUTURE = 2051222400; // 2035-01-01Z, after README's 2030 commit.
-    setMtimes(fx.root, FAR_FUTURE, ['docs/TRD/widget-engine.md']);
+    // Two days ahead, so it is after README's one-day-ahead commit.
+    setMtimes(fx.root, Math.floor(daysAhead(2).getTime() / 1000), ['docs/TRD/widget-engine.md']);
 
     const { envelope, exitCode } = run(fx, [], { now: NOW });
 
