@@ -589,10 +589,13 @@ describe('the staleness gate', () => {
 
   test('a newer source file is REFUSED by drift, naming the file', () => {
     const fx = trdRepo();
+    // Drift is created with a COMMIT, because commit time is what the drift half compares.
+    // Before #168 this scenario set mtimes instead, which no longer makes a file newer.
+    fs.writeFileSync(path.join(fx.root, 'README.md'), 'fixture: edited after the TRD\n');
+    commitAt(fx, '2030-01-01T00:00:00Z', ['README.md']);
     const tracked = trackedPaths(fx.root);
     setMtimes(fx.root, NOW - 3600 * 100, tracked);
     setMtimes(fx.root, NOW - 3600 * 2, ['docs/TRD/widget-engine.md']);
-    setMtimes(fx.root, NOW - 60, ['README.md']);
 
     const { envelope, exitCode } = run(fx, [], { now: NOW });
 
@@ -604,6 +607,7 @@ describe('the staleness gate', () => {
     expect(envelope.error.message).toBe(
       '1 source file(s) are newer than the TRD:\n' +
         '  - README.md\n' +
+        'Measured from commit times, not file timestamps.\n' +
         'Run /ensemble:refine-trd docs/TRD/widget-engine.md before implementation, then re-run.'
     );
   });
@@ -671,6 +675,137 @@ describe('the staleness gate', () => {
 
     expect(exitCode).toBe(0);
     expect(envelope.data.STALENESS.stale).toBe(false);
+  });
+
+  /**
+   * Commit `relatives` as a separate commit whose author and committer dates are `isoDate`, so
+   * the scenario controls which commit last touched which path. A date earlier than the parent's
+   * is legal: git stores dates as metadata and does not order them.
+   */
+  function commitAt(fx, isoDate, relatives) {
+    const { execFileSync } = require('child_process');
+    const env = { ...fx.env, GIT_AUTHOR_DATE: isoDate, GIT_COMMITTER_DATE: isoDate };
+    const git = args => execFileSync('git', args, { cwd: fx.root, env, stdio: 'ignore' });
+    git(['add', '--', ...relatives]);
+    git(['commit', '--quiet', '--message', `fixture: ${isoDate}`]);
+  }
+
+  // A fresh `git checkout` or `git worktree add` writes every file at checkout time, so mtime
+  // ordering inside a new tree records the order the checkout happened to write files in. This
+  // is the reported #168 case: the TRD is the NEWEST thing by commit time and reads as the
+  // OLDEST by mtime, so the drift half refuses a tree whose TRD is genuinely current.
+  test('a fresh checkout is not drift when the TRD is the newest COMMIT', () => {
+    const fx = trdRepo();
+    // The source files move to an older commit; the TRD stays on the newer initial commit.
+    fs.writeFileSync(path.join(fx.root, 'README.md'), 'fixture: edited earlier\n');
+    commitAt(fx, '2020-01-01T00:00:00Z', ['README.md']);
+
+    const tracked = trackedPaths(fx.root);
+    setMtimes(fx.root, NOW - 10, tracked);
+    setMtimes(fx.root, NOW - 11, ['docs/TRD/widget-engine.md']);
+
+    const { envelope, exitCode } = run(fx, [], { now: NOW });
+
+    // Guard the premise: a passing assertion below must not come from an empty file list.
+    expect(tracked).toContain('README.md');
+    expect(tracked).toContain('docs/TRD/widget-engine.md');
+    // Lead with the verdict. A refusal carries `error` and no `data`, so asserting on `data`
+    // first would report a TypeError instead of saying the gate refused.
+    expect(`${exitCode} ${envelope.status}`).toBe('0 OK');
+    expect(envelope.data.STALENESS.staleDrift).toBe(false);
+    expect(envelope.data.STALENESS.newerCount).toBe(0);
+  });
+
+  // The other direction, so the fix cannot pass by never reporting drift at all.
+  test('a source file committed AFTER the TRD is still drift', () => {
+    const fx = trdRepo();
+    fs.writeFileSync(path.join(fx.root, 'README.md'), 'fixture: edited later\n');
+    commitAt(fx, '2030-01-01T00:00:00Z', ['README.md']);
+
+    // mtime says the TRD is the newer file, so only commit time can find this drift.
+    const tracked = trackedPaths(fx.root);
+    setMtimes(fx.root, NOW - 11, tracked);
+    setMtimes(fx.root, NOW - 10, ['docs/TRD/widget-engine.md']);
+
+    const { envelope, exitCode } = run(fx, [], { now: NOW });
+
+    expect(`${exitCode} ${envelope.status}`).toBe('1 REFUSED');
+    expect(envelope.error.message).toContain('newer than the TRD');
+    expect(envelope.error.message).toContain('README.md');
+  });
+
+  // Pins WHY the drift comparison may assume committed content: an uncommitted SOURCE file never
+  // reaches it. If that guard ever moves, this goes red and the staleness comment above it stops
+  // being true, because mtime would then decide drift for an edited source file.
+  test('an uncommitted SOURCE edit is refused before the staleness gate runs', () => {
+    const fx = trdRepo();
+    fs.writeFileSync(path.join(fx.root, 'README.md'), 'fixture: uncommitted edit\n');
+
+    const { envelope, exitCode } = run(fx, [], { now: NOW });
+
+    expect(`${exitCode} ${envelope.error.code}`).toBe('1 WORKTREE_DIRTY');
+  });
+
+  /**
+   * A TRD whose frontmatter carries the engine's branch-choices block. A change confined to that
+   * block is the ONLY edit `readWorktree` forgives, so it is the only way a modified TRD reaches
+   * the staleness gate rather than being refused as WORKTREE_DIRTY.
+   */
+  function trdDocWithChoices(useProposed) {
+    const lines = trdDoc().split('\n');
+    const close = lines.findIndex((line, index) => index > 0 && line === '---');
+    // Exactly the four-line shape `readChoicesBlock` accepts, in order. `branch_name` stays
+    // EMPTY on purpose: the write is forgiven only when the block names no branch or the one now
+    // checked out, and `initRepo` does not pass `--initial-branch`, so the fixture's branch name
+    // is whatever the host git defaults to.
+    lines.splice(
+      close,
+      0,
+      'ensemble_implement_trd_beads:',
+      '  branch_name:',
+      `  use_proposed: ${useProposed}`,
+      '  stacked_prs: false'
+    );
+    return lines.join('\n');
+  }
+
+  // The TRD is the one path that CAN be dirty here, and its mtime is then the only clock that
+  // describes its current content. Judging it by the commit it last sat on would call an edit
+  // older than it is.
+  test('a DIRTY TRD is judged by its mtime, not by the commit it last sat on', () => {
+    const fx = trdRepo({ files: { 'docs/TRD/widget-engine.md': trdDocWithChoices(false) } });
+    // By commit time alone README is newer than the TRD, so only the dirty TRD's own mtime can
+    // make this tree read as current.
+    fs.writeFileSync(path.join(fx.root, 'README.md'), 'fixture: committed later\n');
+    commitAt(fx, '2030-01-01T00:00:00Z', ['README.md']);
+
+    // Change ONLY the choices block, so the edit is the engine's own write.
+    fs.writeFileSync(path.join(fx.root, 'docs/TRD/widget-engine.md'), trdDocWithChoices(true));
+    const FAR_FUTURE = 2051222400; // 2035-01-01Z, after README's 2030 commit.
+    setMtimes(fx.root, FAR_FUTURE, ['docs/TRD/widget-engine.md']);
+
+    const { envelope, exitCode } = run(fx, [], { now: NOW });
+
+    // Guard the premise: a WORKTREE_DIRTY here would mean the edit was not forgiven and the
+    // scenario never reached the clock under test.
+    expect(`${exitCode} ${envelope.status}`).toBe('0 OK');
+    expect(envelope.data.STALENESS.staleDrift).toBe(false);
+  });
+
+  // A TRD committed in the same commit as source is a tie, and `staleness.js` compares with a
+  // strict `>` so a tie is current. Moving to commit time makes ties the COMMON case rather than
+  // a corner one, because one commit stamps every path it touches identically.
+  test('a TRD committed alongside its source is a tie, and a tie is not drift', () => {
+    const fx = trdRepo();
+
+    const tracked = trackedPaths(fx.root);
+    setMtimes(fx.root, NOW - 10, tracked);
+    setMtimes(fx.root, NOW - 11, ['docs/TRD/widget-engine.md']);
+
+    const { envelope, exitCode } = run(fx, [], { now: NOW });
+
+    expect(`${exitCode} ${envelope.status}`).toBe('0 OK');
+    expect(envelope.data.STALENESS.staleDrift).toBe(false);
   });
 });
 
