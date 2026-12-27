@@ -829,8 +829,20 @@ describe('the fixture does not make a TRD stale, and the staleness gate still ca
   test('a tracked file changed after the TRD is still reported as drift, by the real gate', () => {
     const fx = repo();
     git(fx, ['switch', '--quiet', '-c', BRANCH]);
-    const later = new Date(Date.now() + 60000);
-    fs.utimesSync(path.join(fx.root, 'README.md'), later, later);
+    // Drift is created with a COMMIT dated after the TRD's, because the gate compares commit
+    // times. An `fs.utimesSync` here used to make this drift and no longer does: a checkout
+    // rewrites mtimes, so mtime ordering never meant the content had moved (#168). The file must
+    // also be COMMITTED, or the change is refused earlier as a dirty worktree instead.
+    fs.writeFileSync(path.join(fx.root, 'README.md'), 'changed after the TRD\n');
+    // A day ahead of the real clock rather than a fixed year: the fixture commits at host time,
+    // so a hard-coded year stops being in the future once it arrives.
+    const later = new Date(Date.now() + 86400000).toISOString();
+    execFileSync('git', ['add', '--', 'README.md'], { cwd: fx.root, env: fx.env });
+    execFileSync('git', ['commit', '--quiet', '--message', 'change README after the TRD'], {
+      cwd: fx.root,
+      env: { ...fx.env, GIT_AUTHOR_DATE: later, GIT_COMMITTER_DATE: later },
+    });
+
     const { envelope, exitCode } = next(fx, ['--plan-only']);
     expect(exitCode).not.toBe(0);
     expect(envelope.error.code).toBe('TRD_STALE');

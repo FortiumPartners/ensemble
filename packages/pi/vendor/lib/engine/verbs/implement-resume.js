@@ -23,7 +23,7 @@ const MESSAGES = require('../messages');
 const { STRATEGIES, loadPolicy } = require('../policy');
 const { evaluateStaleness } = require('../staleness');
 const { isResult, needsChoice, refused, unavailable } = require('../result');
-const { lsFiles } = require('../git');
+const { git, lsFiles } = require('../git');
 const { resolveInteractivity } = require('../interactivity');
 const { runTrd } = require('../cli-json');
 const { readIssues } = require('../tracker');
@@ -260,6 +260,101 @@ function readEpic(call, slug) {
 }
 
 /**
+ * The commit time of the commit that last touched each CLEAN tracked path.
+ *
+ * One `git log` walk for the whole tree rather than one `git log -1` per file: the tree that
+ * reported #168 had 129 tracked files, and a process each is a measurable cost on every run of
+ * the gate.
+ *
+ * A path with uncommitted changes is LEFT OUT of the map, so the caller falls back to its mtime.
+ * That split is what keeps the answer honest: a modified working file has no commit time that
+ * describes its current content, and using its last commit's time would call an edit older than
+ * it is.
+ *
+ * @param {object} call the dispatcher's call object
+ * @returns {{committed: Map<string, number>, dirty: Set<string>}|object} the commit time of each
+ *   clean path, the paths with uncommitted changes, or a tagged engine result
+ */
+function readContentTimes(call) {
+  // A SHALLOW clone carries one commit, so `--root` attributes every tracked file to it and every
+  // path ties: drift could never fire, and the gate would pass everything while measuring nothing.
+  // Refuse instead of answering, the same choice as an unreadable TRD time below.
+  const shallow = git(call, ['rev-parse', '--is-shallow-repository']);
+  if (isResult(shallow)) return shallow;
+  if (String(shallow).trim() === 'true') {
+    return unavailable(
+      'SHALLOW_HISTORY',
+      'the repository is a shallow clone, so commit times cannot order the TRD against its ' +
+        'source; fetch the full history (git fetch --unshallow) and run this again'
+    );
+  }
+
+  // `--relative` because `git ls-files` reports paths relative to the CURRENT DIRECTORY while
+  // `log` and `diff` report them relative to the repository TOPLEVEL. Probed: run from a
+  // subdirectory, ls-files says `README.md` where log says `sub/README.md`, so without this flag
+  // every clean path misses the map whenever the project root is not the git root.
+  // `-z` so a path with a newline or a quote in it cannot split a record, and `--no-renames` so a
+  // rename reports the path as it is now rather than as an `old => new` pair.
+  const dirty = git(call, ['diff', '--name-only', '-z', '--relative', 'HEAD', '--']);
+  if (isResult(dirty)) return dirty;
+  const dirtySet = new Set(String(dirty).split('\0').filter(entry => entry.length > 0));
+
+  // `--root` so the INITIAL commit reports its files. It has no parent, and a repository with
+  // `log.showRoot=false` omits its diff entirely -- probed: a file added by the root commit is
+  // absent without this flag and present with it. Anything still committed as the root commit
+  // first added it would otherwise have no content time at all.
+  // There is deliberately NO `--first-parent` here, and both halves of the comparison read this
+  // one map. The flag answers a different question -- when did THIS branch acquire the content --
+  // by moving a path's time forward to the merge that carried it, and that broke the gate in three
+  // ways at once. It inflated the TRD past its own last edit and hid real drift. Timing the TRD
+  // separately to compensate then made the TRD NEWER THAN ITSELF, because it is itself a tracked
+  // path in this map, so a TRD arriving by merge with no source change at all was refused. And it
+  // made any file merged ALONGSIDE the TRD read as newer than it, refusing a document its own
+  // source had not moved past.
+  //
+  // One clock for everything removes all three: a path's time is the last commit that touched it,
+  // the TRD included, so a TRD committed with its source ties and a strict `>` reads it as current.
+  const log = git(call, [
+    'log',
+    '--format=%x01%ct',
+    '--name-only',
+    '--no-renames',
+    '--relative',
+    '--root',
+    '-z',
+    'HEAD',
+    '--',
+  ]);
+  if (isResult(log)) return log;
+
+  // Split on the \x01 record marker FIRST, not on NUL. Under `-z` git separates a commit's paths
+  // with NUL and does not add one before the next commit's header, so the next header arrives
+  // glued to the previous commit's last path ("README.md\n\x01<ct>\n"). Scanning NUL tokens for a
+  // leading \x01 therefore misses every header after the first, and every remaining path inherits
+  // the newest commit's time -- which reads as "nothing is newer than the TRD" and silently
+  // disables the drift half. Verified against real `git log` output before this was written.
+  //
+  // Records arrive newest commit first, so the FIRST sighting of a path is its last-touching
+  // commit, and a later (older) sighting is skipped.
+  const times = new Map();
+  for (const chunk of String(log).split('\x01')) {
+    if (chunk.length === 0) continue;
+    const newline = chunk.indexOf('\n');
+    const parsed = Number.parseInt(newline === -1 ? chunk : chunk.slice(0, newline), 10);
+    if (!Number.isFinite(parsed)) continue;
+    if (newline === -1) continue;
+    // Only the header line is consumed, so a path containing a newline survives intact.
+    for (const relative of chunk.slice(newline + 1).split('\0')) {
+      if (relative.length > 0 && !times.has(relative)) times.set(relative, parsed);
+    }
+  }
+
+  // A dirty path's commit time describes content it no longer holds, so it is not an answer here.
+  for (const relative of dirtySet) times.delete(relative);
+  return { committed: times, dirty: dirtySet };
+}
+
+/**
  * Evaluate the staleness gate against the real files.
  * @param {{call: object, isResume: boolean, thresholdHours: number, trdPath: string}} input
  * @returns {object} the gate's report, or a tagged engine result
@@ -291,10 +386,45 @@ function readStaleness({ call, isResume, thresholdHours, trdPath }) {
     return unavailable('TRD_MTIME_UNREADABLE', `cannot read the modification time of '${trdPath}'`);
   }
 
+  const contentTimes = readContentTimes(call);
+  if (isResult(contentTimes)) return contentTimes;
+
+  // An UNTRACKED or a DIRTY path falls back to mtime, because no commit describes what it now
+  // holds. Both reach here only as the TRD: `readWorktree` forgives an untracked plan document
+  // and the engine's own write to the TRD, while a modified or new SOURCE file is refused
+  // upstream as WORKTREE_DIRTY. An untracked TRD is an ordinary state, not an error -- it is
+  // what create-trd leaves behind before anything commits it.
+  //
+  // A path that IS tracked and clean but missing from the map is UNKNOWN, never mtime: in a
+  // fresh checkout mtime is checkout time, so treating it as "modified just now" would
+  // reintroduce the very false fire this change removes, for exactly the paths the map failed
+  // to cover (#168).
+  const trackedSet = new Set(tracked);
+  const contentSecOf = relative => {
+    if (!trackedSet.has(relative) || contentTimes.dirty.has(relative)) return mtimeOf(relative);
+    const committed = contentTimes.committed.get(relative);
+    return committed === undefined ? null : committed;
+  };
+
+  // The TRD reads the SAME map as every source path, through the same helper. An untracked or dirty
+  // TRD still falls back to mtime, because no commit describes what it currently holds.
+  const trdContentSec = contentSecOf(trdPath);
+  if (trdContentSec === null) {
+    // Refusing to guess. A tracked, clean TRD is in the log by construction, so reaching here
+    // means the content times could not be matched to the TRD at all, and a silent fallback
+    // would decide the gate on a timestamp that describes a checkout rather than the document.
+    return unavailable(
+      'TRD_CONTENT_TIME_UNREADABLE',
+      `cannot determine the content time of '${trdPath}'`
+    );
+  }
+
   const files = [];
   for (const relative of tracked) {
-    const mtimeSec = mtimeOf(relative);
-    if (mtimeSec !== null) files.push({ mtimeSec, path: relative });
+    const contentSec = contentSecOf(relative);
+    // A path with no content time cannot be shown to be newer than the TRD, so it is left out
+    // rather than assumed newer. It is reported by the gate's own counts, not by silence here.
+    if (contentSec !== null) files.push({ contentSec, path: relative });
   }
 
   return evaluateStaleness({
@@ -302,6 +432,7 @@ function readStaleness({ call, isResume, thresholdHours, trdPath }) {
     isResume: false,
     nowSec: call.now,
     thresholdHours,
+    trdContentSec,
     trdMtimeSec,
     trdPath,
   });

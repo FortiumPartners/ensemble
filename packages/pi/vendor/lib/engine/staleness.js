@@ -48,6 +48,12 @@ function staleMessage(input) {
     message += `${input.newerCount} source file(s) are newer than the TRD:\n`;
     for (const file of input.newer) message += `  - ${file}\n`;
     if (input.more > 0) message += `  (and ${input.more} more)\n`;
+    // Say which clock decided, so `touch`ing the TRD does not look like the general answer: it
+    // silences this check whether or not the drift is real, and a commit time is not something a
+    // `touch` can move (#168). Every file listed above is committed -- an uncommitted SOURCE file
+    // is refused by the dirty-worktree gate long before this check runs -- so the line can claim
+    // commit times without qualification.
+    message += 'Measured from commit times, not file timestamps.\n';
   }
   message += `Run /ensemble:refine-trd ${input.trdPath} before implementation, then re-run.`;
   return message;
@@ -55,8 +61,20 @@ function staleMessage(input) {
 
 /**
  * Decide whether a TRD is stale.
- * @param {{files: {mtimeSec: number, path: string}[], isResume: boolean, nowSec: number,
- *   thresholdHours: number, trdMtimeSec: number, trdPath: string}} input
+ *
+ * The two halves run on two different clocks, deliberately.
+ *
+ * `trdMtimeSec` is a filesystem mtime and answers the AGE question. `contentSec` and
+ * `trdContentSec` are CONTENT times -- a clean tracked file's last-touching commit, or its mtime
+ * when it is dirty or untracked -- and answer the DRIFT question. They are separate because a
+ * fresh `git checkout` or `git worktree add` writes every file at checkout time, so mtime
+ * ordering inside a new tree records the order the checkout wrote files in and says nothing about
+ * which content is newer. Comparing files to each other needs a clock that describes content; the
+ * age of the document against a wall clock does not (FortiumPartners/ensemble#168, and #172 for
+ * the age half, which still reads mtime and so reads ~0h in a fresh tree).
+ *
+ * @param {{files: {contentSec: number, path: string}[], isResume: boolean, nowSec: number,
+ *   thresholdHours: number, trdContentSec: number, trdMtimeSec: number, trdPath: string}} input
  * @returns {{ageHours: number|null, checked: boolean, message: string, more: number,
  *   newer: string[], newerCount: number, stale: boolean, staleAge: boolean, staleDrift: boolean}}
  */
@@ -80,9 +98,13 @@ function evaluateStaleness(input) {
   const ageHours = Math.floor((input.nowSec - input.trdMtimeSec) / 3600);
   const staleAge = ageHours > input.thresholdHours;
 
+  // Strict `>`, as SG:83 does it: a TRD in the same commit as source files carries an identical
+  // content time and is not stale. Under content times a tie is the COMMON case rather than a
+  // corner one, because one commit stamps every path it touches identically, so `>=` here would
+  // refuse every TRD committed alongside its own code.
   const newerAll = input.files
     .filter(file => !GENERATED_PATH_RE.test(file.path))
-    .filter(file => file.mtimeSec > input.trdMtimeSec)
+    .filter(file => file.contentSec > input.trdContentSec)
     .map(file => file.path);
   const newerCount = newerAll.length;
   const staleDrift = newerCount > 0;

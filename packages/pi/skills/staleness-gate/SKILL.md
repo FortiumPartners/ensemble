@@ -119,11 +119,50 @@ git ls-files --exclude-standard \
 | `.beads/` | Tracker export; scaffolding a TRD's beads rewrites it |
 | Any path in `.gitignore` | Covered by `--exclude-standard`: `dist/`, `build/`, `node_modules/`, `coverage/`, `.beads.bd/`, `.bv/`, `.ntm/`, `.opencode/`, `.dolt/` |
 
-For each file in the filtered list, retrieve its mtime (same platform-aware stat
-as Step 2). Collect all files where `file_mtime > TRD_MTIME`:
+Drift is measured from **commit time, not mtime**: a fresh checkout, clone or worktree
+writes every file at checkout time, so mtime ordering there records the checkout, not which
+content is newer.
+
+For each file in the filtered list, take the commit time of the commit that last touched
+it. One history walk covers the whole tree; do not run a log command per file — the tree
+that reported this bug held 129.
+
+Four details decide whether that walk is correct, each verified against real output:
+
+| Detail | Why |
+|--------|-----|
+| Paths relative to the current directory | Step 3's listing is relative to the current directory, history output to the repository toplevel. Unaligned, every clean path misses the walk whenever the project root is not the git root. |
+| The initial commit included | It has no parent, and a repository configured not to show root diffs omits its files, so anything last touched when the repository began has no content time. |
+| Newest commit first, first sighting wins | A path appears once per commit that touched it; the earliest record is its most recent change. |
+| All parents, **never first-parent-only** | First parents re-date merged content to the merge that carried it, answering "when did this branch acquire it" rather than "when did it last change". It broke the gate three ways: a TRD moved past its own last edit hid real drift (one edited 28 November was attributed to a 20 December merge, hiding 21 days); timing the TRD separately to compensate made it **newer than itself**, the TRD being a tracked path in the same walk; and a file merged ALONGSIDE the TRD outranked it. |
+
+**One clock for every path, the TRD included** — both halves of the comparison come from the
+same walk, or the gate compares values that are not comparable. A TRD committed with its source
+ties, and a strict `>` reads it as current.
+
+Content authored BEFORE the TRD's last edit therefore stays older however late its merge lands.
+That is correct: the gate asks whether code moved PAST the document, and content predating it
+has not.
+
+**Refuse on a shallow clone.** A truncated history attributes every file to the one commit
+present, so all paths tie and drift can never fire — success reported over nothing measured.
+Return `SHALLOW_HISTORY` unavailable.
+
+An **untracked** or **uncommitted** path has no commit time for what it holds, so it uses
+mtime. Both reach here as the TRD alone: a modified or new source file is refused earlier as
+`WORKTREE_DIRTY`, while the engine's own TRD write and an untracked plan document are
+forgiven. An untracked TRD is ordinary — `create-trd` leaves one — never unreadable.
 
 ```
-NEWER_FILES = [ file for file in filtered_list if mtime(file) > TRD_MTIME ]
+CONTENT_TIME(file) = mtime(file)            IF file is untracked or has uncommitted changes
+                     commit_time(file)      IF file is clean and in the walk
+                     UNKNOWN                otherwise
+
+# The TRD uses this SAME function. There is no second rule for it.
+
+NEWER_FILES = [ file for file in filtered_list
+                if CONTENT_TIME(file) is not UNKNOWN
+                and CONTENT_TIME(file) > CONTENT_TIME(TRD_PATH) ]
 NEWER_COUNT = len(NEWER_FILES)
 
 IF NEWER_COUNT > 0:
@@ -131,6 +170,19 @@ IF NEWER_COUNT > 0:
 ELSE:
     STALE_DRIFT=false
 ```
+
+A clean file missing from the walk is **UNKNOWN and excluded**, never treated as newly
+modified: falling back to its mtime would reintroduce the fresh-checkout false fire for
+exactly the paths the walk failed to cover. A TRD whose own content time cannot be
+determined is `TRD_CONTENT_TIME_UNREADABLE`, not a guess.
+
+The comparison is a strict `>`, so a TRD committed in the **same commit** as its source is
+current. Under commit times that tie is the common case, because one commit stamps every
+path it touches identically.
+
+`TRD_MTIME` from Step 2 is still the clock for `STALE_AGE`. The two halves run on two
+different clocks deliberately: comparing files with each other needs a clock that
+describes content, while the age of the document against a wall clock does not.
 
 ---
 
@@ -196,20 +248,17 @@ IF refine-trd exits non-zero:
 
 ## Known Limitation
 
-**Git clone/checkout resets file mtimes.**
+**Cloning or checking out resets file mtimes** to the current wall-clock time, so mtime
+ordering in a new tree reflects the checkout, not the content.
 
-After `git clone`, `git checkout`, or `git pull`, all files receive the current
-wall-clock time as their mtime. This means:
+**The drift half is unaffected**: it compares commit times (Step 4), which a checkout does
+not move.
 
-- A freshly-cloned repository will show all files as "newer than" the TRD — even
-  if no actual changes were made relative to the TRD's last update.
-- Checking out an old branch on a recent working tree will not reliably detect
-  semantic staleness introduced by the branch switch.
+**The age half still reads mtime, so in a fresh tree it reads ~0h** and cannot fire — a
+silent false NEGATIVE, passing a genuinely old TRD. Tracked at
+FortiumPartners/ensemble#172; moving it to commit time needs the threshold settled first,
+since every TRD committed over 24 hours ago would then refuse until re-refined.
 
-This limitation is accepted and documented in PRD-2026-022 non-goals. Semantic
-staleness detection (git log-based, content-aware) is out of scope for this release.
-
-**Workaround:** If you encounter false-positive staleness after a fresh clone,
-either run `/ensemble-refine-trd` manually (it will confirm the TRD is current and
-re-touch its mtime), or proceed past the gate — the refinement step is designed to
-be safe to run even when the TRD is already accurate.
+**Do not `touch` the TRD to clear this gate.** It silences the check whether or not the
+drift is real, and against commit times it clears nothing. A refusal means the TRD is behind
+its code: run `/ensemble-refine-trd <TRD_PATH>`, safe even when the TRD is accurate.

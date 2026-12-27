@@ -142,17 +142,31 @@ function ask(fx, runId, extra = []) {
 describe('the loop runs against the real engine', () => {
   jest.setTimeout(120000);
 
-  test('the loop fixture stamps the TRD last, so a slow build is never TRD_STALE, and a real later change still is', () => {
+  test('a slow build is never TRD_STALE whatever mtimes say, and a real later COMMIT still is', () => {
     const fx = widgetRepo();
     const env = runMain(['--non-interactive', 'implement', 'env', '--preflight'], makeCtx({ cwd: fx.root, env: fx.env }));
     const runId = env.envelope.data.PREFLIGHT.RUN_ID;
+    // A build that crosses a second boundary used to be able to trip the gate, because the gate
+    // compared mtimes. It now compares commit times, so no stamping can make this stale and the
+    // 3-second window this test used to race is gone.
     const slow = new Date(Date.now() + 3000);
     for (const file of ['README.md', 'package.json']) fs.utimesSync(path.join(fx.root, file), slow, slow);
     const fresh = ask(fx, runId);
     expect({ error: fresh.envelope.error, status: fresh.envelope.status }).toEqual({ error: undefined, status: 'OK' });
 
-    const later = new Date(Date.now() + 60000);
-    fs.utimesSync(path.join(fx.root, 'README.md'), later, later);
+    // Real drift needs a COMMIT dated after the TRD's, and it must be committed: an uncommitted
+    // edit is refused as a dirty worktree instead, which would pass this assertion for the wrong
+    // reason.
+    fs.writeFileSync(path.join(fx.root, 'README.md'), 'changed after the TRD\n');
+    // A day ahead of the real clock rather than a fixed year: the fixture commits at host time,
+    // so a hard-coded year stops being in the future once it arrives.
+    const at = new Date(Date.now() + 86400000).toISOString();
+    execFileSync('git', ['add', '--', 'README.md'], { cwd: fx.root, env: fx.env });
+    execFileSync('git', ['commit', '--quiet', '--message', 'change README after the TRD'], {
+      cwd: fx.root,
+      env: { ...fx.env, GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at },
+    });
+
     const stale = ask(fx, runId);
     expect(stale.envelope.status).toBe('REFUSED');
     expect(stale.envelope.error.code).toBe('TRD_STALE');
