@@ -134,14 +134,15 @@ Four details decide whether that walk is correct, each verified against real out
 | Paths relative to the current directory | Step 3's listing is relative to the current directory, history output to the repository toplevel. Unaligned, every clean path misses the walk whenever the project root is not the git root. |
 | The initial commit included | It has no parent, and a repository configured not to show root diffs omits its files, so anything last touched when the repository began has no content time. |
 | Newest commit first, first sighting wins | A path appears once per commit that touched it; the earliest record is its most recent change. |
-| First parent only, **for source** | A merge lists no files of its own, and the commits it brings in keep the dates they were authored on. Following first parents instead attributes merged content to the merge that brought it onto this branch, which is what "when did this branch acquire it" means. Source authored before a merge and landed after it then counts as the later date. |
+| All parents, **never first-parent-only** | First parents re-date merged content to the merge that carried it, answering "when did this branch acquire it" rather than "when did it last change". It broke the gate three ways: a TRD moved past its own last edit hid real drift (one edited 28 November was attributed to a 20 December merge, hiding 21 days); timing the TRD separately to compensate made it **newer than itself**, the TRD being a tracked path in the same walk; and a file merged ALONGSIDE the TRD outranked it. |
 
-**The TRD is the exception to that last row.** First parents move a time FORWARD to the
-merge that carried it. For source that reports more drift, the safe direction; for the TRD
-it reports **less**, so a TRD its source has outrun still looks current. TRDs usually arrive
-by merge, so this is ordinary: one real TRD last edited 28 November was attributed to a 20
-December merge, hiding 21 days of source commits. Take the TRD's time from **its own
-last-touching commit, walking all parents**; take source from the first-parent walk.
+**One clock for every path, the TRD included** — both halves of the comparison come from the
+same walk, or the gate compares values that are not comparable. A TRD committed with its source
+ties, and a strict `>` reads it as current.
+
+Content authored BEFORE the TRD's last edit therefore stays older however late its merge lands.
+That is correct: the gate asks whether code moved PAST the document, and content predating it
+has not.
 
 **Refuse on a shallow clone.** A truncated history attributes every file to the one commit
 present, so all paths tie and drift can never fire — success reported over nothing measured.
@@ -154,11 +155,10 @@ forgiven. An untracked TRD is ordinary — `create-trd` leaves one — never unr
 
 ```
 CONTENT_TIME(file) = mtime(file)            IF file is untracked or has uncommitted changes
-                     commit_time(file)      IF file is clean and in the first-parent walk
+                     commit_time(file)      IF file is clean and in the walk
                      UNKNOWN                otherwise
 
-CONTENT_TIME(TRD_PATH) = mtime(TRD)         IF the TRD is untracked or modified
-                         own_last_commit(TRD)  OTHERWISE, walking all parents
+# The TRD uses this SAME function. There is no second rule for it.
 
 NEWER_FILES = [ file for file in filtered_list
                 if CONTENT_TIME(file) is not UNKNOWN
