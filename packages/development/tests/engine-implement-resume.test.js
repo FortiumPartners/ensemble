@@ -795,6 +795,78 @@ describe('the staleness gate', () => {
     expect(envelope.error.message).toContain('README.md');
   });
 
+  // A shallow clone carries one commit, so `--root` attributes every tracked file to it and every
+  // path ties: drift could never fire and the gate would pass everything while measuring nothing.
+  // That is this repo's signature defect, a check reporting success over something it never read,
+  // so the gate refuses instead of answering. The fixture writes `.git/shallow`, which is how git
+  // itself decides (probed: `--is-shallow-repository` says false before it and true after).
+  test('a SHALLOW clone is refused, not silently passed as current', () => {
+    const fx = trdRepo();
+    const { execFileSync } = require('child_process');
+    const gitDir = execFileSync('git', ['rev-parse', '--absolute-git-dir'], {
+      cwd: fx.root,
+      encoding: 'utf8',
+      env: fx.env,
+    }).trim();
+    fs.writeFileSync(path.join(gitDir, 'shallow'), '');
+    expect(
+      execFileSync('git', ['rev-parse', '--is-shallow-repository'], {
+        cwd: fx.root,
+        encoding: 'utf8',
+        env: fx.env,
+      }).trim()
+    ).toBe('true');
+    setMtimes(fx.root, NOW - 3600 * 100, trackedPaths(fx.root));
+
+    const { envelope, exitCode } = run(fx, [], { now: NOW });
+
+    expect(`${exitCode} ${envelope.status}`).toBe('5 UNAVAILABLE');
+    expect(envelope.error.code).toBe('SHALLOW_HISTORY');
+  });
+
+  // The mirror of the merge test above, and the direction that is NOT safe. `--first-parent` dates
+  // merged content at the merge, so a TRD that reaches the branch through one is moved FORWARD past
+  // source committed before that merge -- and a later TRD reports LESS drift. Measured in this
+  // repository at 21 days of inflation on a real TRD. So the TRD is timed by its own last edit.
+  test('a TRD that arrives by MERGE is still judged by its own last edit, so real drift shows', () => {
+    const fx = trdRepo();
+    const { execFileSync } = require('child_process');
+    const git = (args, extraEnv = {}) =>
+      execFileSync('git', args, { cwd: fx.root, env: { ...fx.env, ...extraEnv }, stdio: 'ignore' });
+    const dated = iso => ({ GIT_AUTHOR_DATE: iso, GIT_COMMITTER_DATE: iso });
+    const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
+      cwd: fx.root,
+      encoding: 'utf8',
+      env: fx.env,
+    }).trim();
+
+    // The TRD's own last edit, on a side branch, BEFORE the source changes.
+    git(['switch', '--quiet', '-c', 'trd-side']);
+    fs.writeFileSync(path.join(fx.root, 'docs/TRD/widget-engine.md'), `${trdDoc()}\n<!-- edited -->\n`);
+    git(['add', '--', 'docs/TRD/widget-engine.md']);
+    git(['commit', '--quiet', '--message', 'the TRD, edited early'], dated(daysAhead(1).toISOString()));
+
+    // Source moves on the main line AFTER the TRD was last edited.
+    git(['switch', '--quiet', branch]);
+    fs.writeFileSync(path.join(fx.root, 'README.md'), 'source moved after the TRD\n');
+    git(['add', '--', 'README.md']);
+    git(['commit', '--quiet', '--message', 'source after the TRD'], dated(daysAhead(2).toISOString()));
+
+    // The merge brings the TRD in LAST. Under --first-parent the TRD would take this date and the
+    // source above would read as older than it, so the drift would vanish.
+    git(
+      ['merge', '--quiet', '--no-ff', '-m', 'merge the TRD branch', 'trd-side'],
+      dated(daysAhead(3).toISOString())
+    );
+
+    setMtimes(fx.root, NOW - 11, trackedPaths(fx.root));
+
+    const { envelope, exitCode } = run(fx, [], { now: NOW });
+
+    expect(`${exitCode} ${envelope.status}`).toBe('1 REFUSED');
+    expect(envelope.error.message).toContain('README.md');
+  });
+
   // An UNTRACKED TRD is a supported state, not an error: `readWorktree` forgives an untracked
   // plan document, so a TRD written by create-trd and not yet committed reaches this gate. It has
   // no commit time by definition, so it is judged by its mtime like a dirty one. Judging it

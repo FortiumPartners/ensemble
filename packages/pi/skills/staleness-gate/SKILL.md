@@ -119,32 +119,46 @@ git ls-files --exclude-standard \
 | `.beads/` | Tracker export; scaffolding a TRD's beads rewrites it |
 | Any path in `.gitignore` | Covered by `--exclude-standard`: `dist/`, `build/`, `node_modules/`, `coverage/`, `.beads.bd/`, `.bv/`, `.ntm/`, `.opencode/`, `.dolt/` |
 
-Drift is measured from **commit time, not mtime**. A fresh checkout, clone or added
-worktree writes every file at checkout time, so mtime ordering inside a new tree records
-the order the checkout wrote files in and says nothing about which content is newer — see
-the caveat below.
+Drift is measured from **commit time, not mtime**: a fresh checkout, clone or worktree
+writes every file at checkout time, so mtime ordering there records the checkout, not which
+content is newer.
 
 For each file in the filtered list, take the commit time of the commit that last touched
-it. One history walk covers the whole tree; do not run a separate log command per file,
-because the tree that reported this bug held 129 of them.
+it. One history walk covers the whole tree; do not run a log command per file — the tree
+that reported this bug held 129.
 
-Three details decide whether that walk is correct, each verified against real output
-rather than assumed:
+Four details decide whether that walk is correct, each verified against real output:
 
 | Detail | Why |
 |--------|-----|
-| Paths relative to the current directory | The tracked-file listing in Step 3 is relative to the current directory, while history output is relative to the repository toplevel. Without aligning them, every clean path misses the walk whenever the project root is not the git root. |
-| The initial commit included | It has no parent, and a repository configured not to show root diffs omits its files entirely, so anything last touched when the repository began would have no content time. |
-| Newest commit first, first sighting wins | A path appears once per commit that touched it; the earliest record in the walk is its most recent change. |
+| Paths relative to the current directory | Step 3's listing is relative to the current directory, history output to the repository toplevel. Unaligned, every clean path misses the walk whenever the project root is not the git root. |
+| The initial commit included | It has no parent, and a repository configured not to show root diffs omits its files, so anything last touched when the repository began has no content time. |
+| Newest commit first, first sighting wins | A path appears once per commit that touched it; the earliest record is its most recent change. |
+| First parent only, **for source** | A merge lists no files of its own, and the commits it brings in keep the dates they were authored on. Following first parents instead attributes merged content to the merge that brought it onto this branch, which is what "when did this branch acquire it" means. Source authored before a merge and landed after it then counts as the later date. |
 
-A path with **uncommitted changes** has no commit time describing what it now holds, so it
-uses its mtime instead. In this verb that is the TRD alone: a modified source file is
-refused earlier as `WORKTREE_DIRTY`, while the engine's own write to the TRD is forgiven.
+**The TRD is the exception to that last row.** First parents move a time FORWARD to the
+merge that carried it. For source that reports more drift, the safe direction; for the TRD
+it reports **less**, so a TRD its source has outrun still looks current. TRDs usually arrive
+by merge, so this is ordinary: one real TRD last edited 28 November was attributed to a 20
+December merge, hiding 21 days of source commits. Take the TRD's time from **its own
+last-touching commit, walking all parents**; take source from the first-parent walk.
+
+**Refuse on a shallow clone.** A truncated history attributes every file to the one commit
+present, so all paths tie and drift can never fire — success reported over nothing measured.
+Return `SHALLOW_HISTORY` unavailable.
+
+An **untracked** or **uncommitted** path has no commit time for what it holds, so it uses
+mtime. Both reach here as the TRD alone: a modified or new source file is refused earlier as
+`WORKTREE_DIRTY`, while the engine's own TRD write and an untracked plan document are
+forgiven. An untracked TRD is ordinary — `create-trd` leaves one — never unreadable.
 
 ```
-CONTENT_TIME(file) = mtime(file)            IF file has uncommitted changes
-                     commit_time(file)      IF file is clean and in the walk
+CONTENT_TIME(file) = mtime(file)            IF file is untracked or has uncommitted changes
+                     commit_time(file)      IF file is clean and in the first-parent walk
                      UNKNOWN                otherwise
+
+CONTENT_TIME(TRD_PATH) = mtime(TRD)         IF the TRD is untracked or modified
+                         own_last_commit(TRD)  OTHERWISE, walking all parents
 
 NEWER_FILES = [ file for file in filtered_list
                 if CONTENT_TIME(file) is not UNKNOWN
@@ -234,23 +248,17 @@ IF refine-trd exits non-zero:
 
 ## Known Limitation
 
-**Cloning or checking out resets file mtimes.** After a clone, a checkout, a pull or an
-added worktree, every file receives the current wall-clock time as its mtime, so mtime
-ordering in a new tree reflects the checkout rather than the content.
+**Cloning or checking out resets file mtimes** to the current wall-clock time, so mtime
+ordering in a new tree reflects the checkout, not the content.
 
-**The drift half no longer depends on mtime** and is unaffected: it compares commit times
-(Step 4), which a checkout does not move. A fresh clone no longer reports every file as
-newer than the TRD.
+**The drift half is unaffected**: it compares commit times (Step 4), which a checkout does
+not move.
 
-**The age half still reads mtime, so in a fresh tree it reads ~0h.** `STALE_AGE` compares
-`now - TRD_MTIME` against a 24-hour threshold, and a TRD checked out a moment ago looks
-new however old its content is, so the age check cannot fire there. That is a silent false
-NEGATIVE — the gate passes a genuinely old TRD rather than refusing a current one.
-Tracked at FortiumPartners/ensemble#172; moving it to commit time is a behaviour change
-that needs the threshold settled first, because every TRD committed over 24 hours ago
-would then refuse until re-refined.
+**The age half still reads mtime, so in a fresh tree it reads ~0h** and cannot fire — a
+silent false NEGATIVE, passing a genuinely old TRD. Tracked at
+FortiumPartners/ensemble#172; moving it to commit time needs the threshold settled first,
+since every TRD committed over 24 hours ago would then refuse until re-refined.
 
 **Do not `touch` the TRD to clear this gate.** It silences the check whether or not the
-drift is real, and against commit times it does not clear a real drift at all. A gate that
-genuinely refuses means the TRD is behind its code: run `/ensemble-refine-trd <TRD_PATH>`,
-which is safe to run even when the TRD is already accurate.
+drift is real, and against commit times it clears nothing. A refusal means the TRD is behind
+its code: run `/ensemble-refine-trd <TRD_PATH>`, safe even when the TRD is accurate.

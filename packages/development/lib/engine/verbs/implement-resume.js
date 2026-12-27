@@ -276,6 +276,19 @@ function readEpic(call, slug) {
  *   clean path, the paths with uncommitted changes, or a tagged engine result
  */
 function readContentTimes(call) {
+  // A SHALLOW clone carries one commit, so `--root` attributes every tracked file to it and every
+  // path ties: drift could never fire, and the gate would pass everything while measuring nothing.
+  // Refuse instead of answering, the same choice as an unreadable TRD time below.
+  const shallow = git(call, ['rev-parse', '--is-shallow-repository']);
+  if (isResult(shallow)) return shallow;
+  if (String(shallow).trim() === 'true') {
+    return unavailable(
+      'SHALLOW_HISTORY',
+      'the repository is a shallow clone, so commit times cannot order the TRD against its ' +
+        'source; fetch the full history (git fetch --unshallow) and run this again'
+    );
+  }
+
   // `--relative` because `git ls-files` reports paths relative to the CURRENT DIRECTORY while
   // `log` and `diff` report them relative to the repository TOPLEVEL. Probed: run from a
   // subdirectory, ls-files says `README.md` where log says `sub/README.md`, so without this flag
@@ -290,13 +303,17 @@ function readContentTimes(call) {
   // `log.showRoot=false` omits its diff entirely -- probed: a file added by the root commit is
   // absent without this flag and present with it. Anything still committed as the root commit
   // first added it would otherwise have no content time at all.
-  // `--first-parent` answers the question the gate actually asks: when did THIS branch acquire
-  // this content. Without it a merge commit lists no files at all and the commits it brought in
-  // keep their original dates, so source authored Monday, a TRD written Tuesday and a merge on
-  // Wednesday reads as "the TRD is newer" although the branch never held that code when the TRD
-  // was written. Probed: plain, the merge lists nothing and the source keeps the earlier date;
-  // with the flag, the merge reports its files against its first parent and carries its own
-  // date. It can only make a path look NEWER than it is, so the gate stays conservative.
+  // `--first-parent` answers the question the gate actually asks of SOURCE: when did THIS branch
+  // acquire this content. Without it a merge commit lists no files at all and the commits it
+  // brought in keep their original dates, so source authored Monday, a TRD written Tuesday and a
+  // merge on Wednesday reads as "the TRD is newer" although the branch never held that code when
+  // the TRD was written. Probed: plain, the merge lists nothing and the source keeps the earlier
+  // date; with the flag, the merge reports its files against its first parent and carries its own
+  // date.
+  //
+  // It makes a path look NEWER than its own last edit, which is why the TRD is NOT read from this
+  // map -- see `trdCommitSec`. Newer SOURCE reports more drift, which is the safe direction; a
+  // newer TRD reports LESS, which hides it.
   const log = git(call, [
     'log',
     '--first-parent',
@@ -336,6 +353,28 @@ function readContentTimes(call) {
   // A dirty path's commit time describes content it no longer holds, so it is not an answer here.
   for (const relative of dirtySet) times.delete(relative);
   return { committed: times, dirty: dirtySet };
+}
+
+/**
+ * The TRD's own last-touching commit time, deliberately WITHOUT `--first-parent`.
+ *
+ * The walk in `readContentTimes` attributes merged content to the merge that brought it in, which
+ * is right for source and wrong for the TRD: it moves the document's time FORWARD, and a later TRD
+ * reports less drift, so the gate would call a tree current that its source has moved past.
+ * Measured in this repository: docs/TRD/TRD-2026-d571763f-ensemble-engine-cli.md was last edited by
+ * 83ce1cb8 (ct 1795860590) and the first-parent walk gives it merge d5707baf (ct 1797686055), 21
+ * days later, hiding every source commit in between. A TRD normally reaches a branch through a
+ * merge, so this is the common case rather than a corner one.
+ *
+ * @param {object} call the engine call context
+ * @param {string} trdPath the TRD path, relative to the project root
+ * @returns {number|null|object} epoch seconds, null when no commit touches it, or a tagged result
+ */
+function trdCommitSec(call, trdPath) {
+  const out = git(call, ['log', '-1', '--format=%ct', 'HEAD', '--', trdPath]);
+  if (isResult(out)) return out;
+  const parsed = Number.parseInt(String(out).trim(), 10);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 /**
@@ -390,7 +429,16 @@ function readStaleness({ call, isResume, thresholdHours, trdPath }) {
     return committed === undefined ? null : committed;
   };
 
-  const trdContentSec = contentSecOf(trdPath);
+  // The TRD is timed by its OWN last edit, never from the first-parent map -- see `trdCommitSec`.
+  // An untracked or dirty TRD still falls back to mtime, because no commit describes what it holds.
+  let trdContentSec;
+  if (!trackedSet.has(trdPath) || contentTimes.dirty.has(trdPath)) {
+    trdContentSec = mtimeOf(trdPath);
+  } else {
+    const own = trdCommitSec(call, trdPath);
+    if (isResult(own)) return own;
+    trdContentSec = own;
+  }
   if (trdContentSec === null) {
     // Refusing to guess. A tracked, clean TRD is in the log by construction, so reaching here
     // means the content times could not be matched to the TRD at all, and a silent fallback
