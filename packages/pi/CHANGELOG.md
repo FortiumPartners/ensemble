@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Slash-command parity with Claude Code: a parity check between the Ensemble command sources and the Pi prompts (including the self-contained `assessment` package), and an autocomplete filter that keeps `/skill:<name>` entries out of the command list while the skills stay loaded and reachable by name. See "Slash commands in Pi" in the README.
+- **No command names changed.** The Pi commands remain `/ensemble-<cmd>`, the Pi spelling of Claude's `/ensemble:<cmd>`. There is no old-to-new rename table because nothing was renamed, and no aliases were added, so nobody has to change how they invoke a command.
 - Engine guide for the vendored lifecycle protocol, deterministic action driving and schema-validated model handoffs, including the delegated builder ending-head contract.
 
 ### Changed

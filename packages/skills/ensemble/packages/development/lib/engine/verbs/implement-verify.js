@@ -63,8 +63,10 @@ function handler(call) {
   if (isResult(listed)) return listed;
   const beads = scopeBeads(listed.issues, slug);
 
-  const report = runVerification(call, { beads, parsed, slug, text, trdPath });
-  if (isResult(report)) return report;
+  const full = runVerification(call, { beads, parsed, slug, text, trdPath });
+  if (isResult(full)) return full;
+  // What the review-criteria verb needs is internal to it; the operator reads the report.
+  const { CRITERIA_TO_REVIEW, PRD_FILE_PATH, ...report } = full; // eslint-disable-line no-unused-vars
 
   const epics = beads.filter(bead => bead.kind === 'epic');
   const rootEpic = epics.find(bead => bead.status !== 'closed') || epics[0] || null;
@@ -92,6 +94,8 @@ const spec = {
   outputSchema: {
     additionalProperties: false,
     properties: {
+      CRITERIA_REVIEW: { enum: ['not-required', 'missing', 'complete'], type: 'string' },
+      LIFECYCLE_WARNINGS: { items: { type: 'string' }, type: 'array' },
       MESSAGE: { type: 'string' },
       ROOT_EPIC_ID: { type: ['string', 'null'] },
       SUITE_OUTPUT: { type: ['string', 'null'] },
@@ -112,10 +116,16 @@ const spec = {
                 'TASK-OPEN',
                 'TEST-GAP',
                 'REQ-UNSATISFIED',
+                'AC-UNCLAIMED',
+                'AC-UNPROVEN',
+                'AC-MANUAL',
+                'AC-NOT-COVERED',
+                'AC-NOT-VERIFIABLE',
                 'TEST-SUITE-FAILURE',
               ],
               type: 'string',
             },
+            ac: { type: 'string' },
             detail: { type: 'string' },
             priority: { type: 'string' },
             req: { type: 'string' },

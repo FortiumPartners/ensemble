@@ -94,7 +94,8 @@ function out(value) {
 if (argv[0] === 'show') {
   out(${JSON.stringify(SHOW_RESPONSE)});
 } else if (argv[0] === 'list') {
-  out(${JSON.stringify(LIST_RESPONSE)});
+  const override = path.join(__dirname, 'list.json');
+  out(fs.existsSync(override) ? JSON.parse(fs.readFileSync(override, 'utf8')) : ${JSON.stringify(LIST_RESPONSE)});
 } else if (argv[0] === 'label' && argv[1] === 'add') {
   out({ ids: [argv[2]], labels: [argv[4]] });
 } else {
@@ -215,7 +216,7 @@ describe('bead-context routes through the swapped, non-br-named tracker adapter 
   test('ok:true via tracker.show on fixture-tracker, not the real br', () => {
     const { dir, binDir } = mkProjectRoot();
     const constructedPath = buildPath(binDir);
-    const { status, json } = run(['bead-context', '--bead', 'b-show-1'], dir, { PATH: constructedPath });
+    const { status, json } = run(['bead-context', '--bead', 'b-show-1', '--no-plan-check'], dir, { PATH: constructedPath });
 
     expect(json.ok).toBe(true);
     expect(status).toBe(0);
@@ -224,6 +225,35 @@ describe('bead-context routes through the swapped, non-br-named tracker adapter 
 
     const calls = readCalls(binDir);
     expect(calls).toContainEqual(['show', 'b-show-1', '--json']);
+  });
+});
+
+describe('issue 642: the live plan check reads the swapped, non-br-named tracker adapter (real subprocess)', () => {
+  function planProject(rows) {
+    const { dir, binDir } = mkProjectRoot();
+    fs.writeFileSync(path.join(binDir, 'list.json'), JSON.stringify({ issues: rows, total: rows.length, limit: 0, offset: 0, has_more: false }));
+    return { dir, binDir, env: { PATH: buildPath(binDir) } };
+  }
+  // list rows carry no description (as for adapters whose list omits bodies): the check must fall back to tracker.show.
+  const bareRow = { id: 'b-show-1', title: `[trd:${SLUG}:task:TRD-002] two`, status: 'open', labels: [] };
+
+  test('a complete plan passes: tracker.list (filter all) then tracker.show for the bare row', () => {
+    const { dir, binDir, env } = planProject([bareRow]);
+    const { status, json } = run(['bead-context', '--bead', 'b-show-1'], dir, env);
+    expect(json.ok).toBe(true);
+    expect(status).toBe(0);
+    const calls = readCalls(binDir);
+    expect(calls.some((c) => c[0] === 'list')).toBe(true);
+    expect(calls.filter((c) => c[0] === 'show' && c[1] === 'b-show-1').length).toBeGreaterThanOrEqual(2);
+  });
+
+  test('an incomplete plan (the TRD task has no bead) is refused with PLAN_INCOMPLETE', () => {
+    const { dir, env } = planProject([{ id: 'b-other', title: '[trd:other-slug] foreign', status: 'open', labels: [], description: 'x' }]);
+    const { status, json } = run(['bead-context', '--bead', 'b-show-1'], dir, env);
+    expect(json.ok).toBe(false);
+    expect(status).toBe(1);
+    expect(json.planCoverage.code).toBe('PLAN_INCOMPLETE');
+    expect(json.planCoverage.findings.map((f) => f.code)).toContain('PLAN_TASK_MISSING');
   });
 });
 
@@ -475,7 +505,7 @@ describe('mutation-restore proof: bead-context actually discriminates real adapt
       // Control: the SAME fixture PATH/project, against the real (unmutated) CLI, still
       // succeeds through the adapter -- so the mutant failure above is attributable to the
       // mutation, not to the fixture itself.
-      const realResult = run(['bead-context', '--bead', 'b-show-1'], dir, { PATH: constructedPath });
+      const realResult = run(['bead-context', '--bead', 'b-show-1', '--no-plan-check'], dir, { PATH: constructedPath });
       expect(realResult.status).toBe(0);
       expect(realResult.json.ok).toBe(true);
     } finally {

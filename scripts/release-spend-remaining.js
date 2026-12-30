@@ -46,6 +46,7 @@ function remaining(resultsDir, { cap, report, reportPath, model, runtime }) {
 
   let spent = 0;
   let withSkillRecords = 0;
+  let reusedCost = 0;
   for (const name of names) {
     let file;
     try { file = JSON.parse(fs.readFileSync(path.join(resultsDir, name), 'utf8')); } catch { fail(`${name} is not valid JSON`); }
@@ -58,12 +59,15 @@ function remaining(resultsDir, { cap, report, reportPath, model, runtime }) {
     if (runtime !== undefined && file.runtime !== runtime) fail(`${name} is for runtime ${JSON.stringify(file.runtime)}, not ${runtime}`);
     if (!Array.isArray(file.records) || !file.records.length) fail(`${name} has no records: incomplete evidence`);
     if (file.incomplete !== 0) fail(`${name} has ${JSON.stringify(file.incomplete)} incomplete run(s): the spend is not fully measured`);
-    withSkillRecords += file.records.filter((record) => record && record.arm === 'with-skill').length;
+    const withSkill = file.records.filter((record) => record && record.arm === 'with-skill');
+    withSkillRecords += withSkill.length;
+    // A run reused from the cache is charged $0 to the suite but the report counts what it originally measured.
+    for (const record of withSkill) if (record.cached && typeof record.reusedCostUsd === 'number') reusedCost += record.reusedCostUsd;
   }
   // The report was built from the same files: the with-skill records must be the ones it counted, and the suite total
-  // (every arm and judge) can only be at least the with-skill cost the report summed.
+  // (every arm and judge) plus what cached runs carried over can only be at least the with-skill cost the report summed.
   if (withSkillRecords !== reportRecords) fail(`the results hold ${withSkillRecords} with-skill record(s) but the current report counts ${reportRecords}: not the same loop`);
-  if (spent + EPS < reportCost) fail(`the suite total ${spent} is below the current report's with-skill cost ${reportCost}: not the same loop`);
+  if (spent + reusedCost + EPS < reportCost) fail(`the suite total ${spent} plus ${reusedCost} reused from the cache is below the current report's with-skill cost ${reportCost}: not the same loop`);
   if (spent > cap + EPS) fail(`the first loop spent ${spent.toFixed(2)} USD, over the ${cap} USD cap`);
 
   const left = cap - spent;

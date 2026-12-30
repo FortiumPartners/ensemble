@@ -96,10 +96,23 @@ function makeFacts({ changedPaths, numstat, policyJson = {} }) {
 }
 
 /**
+ * The runner dates a dispatch with `deps.now()` and dates a result by its file's change time (ctime); a result whose
+ * ctime is earlier than its dispatch is another round's and is ignored. Linux stamps files from a coarse kernel clock
+ * that can trail `Date.now()` by several ms, so a result written right after a dispatch could be stamped BEFORE it,
+ * come back as stale, and `collect` then answered PENDING with no `agents` ("manifest.agents is not iterable", issue
+ * #573). The tests' clock therefore runs this much behind the real one: every file the test writes is then later than
+ * the dispatch it answers, whatever the file system's timestamp granularity. It stays far below the deadlines the
+ * tests move back (`expire`) and the hours `LATE()` moves forward, so neither is affected.
+ */
+const CLOCK_SKEW_MS = 250;
+const FS_CLOCK_SETTLE_MS = 30;
+// The recorder tests compare a span's time with the result file's own ctime, so they run on the real clock (clockSkewMs: 0).
+
+/**
  * A harness: scratch repo root, a prepared directory with facts/baseline, and fake deps with call logs.
  * `overrides` replaces any fake dep; `facts`/`baseline`/`rangeDiff` replace what the prepared directory holds.
  */
-function harness({ changedPaths = ['src/a.js'], numstat, policyJson, facts, baseline, overrides = {}, prepareOverride, rangeDiff = 'diff --git a/x b/x\n' } = {}) {
+function harness({ clockSkewMs = CLOCK_SKEW_MS, changedPaths = ['src/a.js'], numstat, policyJson, facts, baseline, overrides = {}, prepareOverride, rangeDiff = 'diff --git a/x b/x\n' } = {}) {
   fs.mkdirSync(SCRATCH, { recursive: true });
   const root = fs.mkdtempSync(path.join(SCRATCH, 'u-'));
   roots.push(root);
@@ -129,7 +142,7 @@ function harness({ changedPaths = ['src/a.js'], numstat, policyJson, facts, base
   };
   let spanSeq = 0;
   h.deps = {
-    now: () => Date.now(),
+    now: () => Date.now() - clockSkewMs,
     redact,
     fs: realFs(),
     readPr: async () => {
@@ -190,8 +203,14 @@ function harness({ changedPaths = ['src/a.js'], numstat, policyJson, facts, base
     }),
     ...overrides,
   };
-  h.prepare = (extra = {}) => prepareRun({ repo: 'o/r', pr: 7, repoRoot, runId: 'run1', agentAuthored: false, ...extra }, h.deps);
-  h.collect = (extra = {}) => collectRun({ repoRoot, runId: extra.runId || 'run1', ...extra }, h.deps);
+  // On the real clock (clockSkewMs: 0) the dispatch is not dated behind the files, so let the file system's clock pass it
+  // before the test writes a result: the result is then stamped after the dispatch it answers.
+  const settle = async (answer) => {
+    if (clockSkewMs === 0) await new Promise((resolve) => setTimeout(resolve, FS_CLOCK_SETTLE_MS));
+    return answer;
+  };
+  h.prepare = async (extra = {}) => settle(await prepareRun({ repo: 'o/r', pr: 7, repoRoot, runId: 'run1', agentAuthored: false, ...extra }, h.deps));
+  h.collect = async (extra = {}) => settle(await collectRun({ repoRoot, runId: extra.runId || 'run1', ...extra }, h.deps));
   h.runDir = (runId = 'run1') => path.join(repoRoot, '.ensemble', 'pr-review', 'run', runId);
   h.readRun = (runId) => JSON.parse(fs.readFileSync(path.join(h.runDir(runId), 'run.json'), 'utf8'));
   return h;
@@ -853,6 +872,36 @@ describe('full mode (kata dqcs): the same runner, with Deep depth, the security 
         answerReview(manifest, { lane: { findings: [], pathsReviewed: ['tests/a.test.ts'] } });
         const triage = await h.collect({ now: LATE() });
         expect(triage.security).toMatchObject({ status: 'unavailable', reason: 'the security lane did not cover: tests/b.test.ts, docs/guide.md' });
+      });
+
+      // a docs-only PR (every bot-filed test bug is one) blocked with review-data-unavailable because the lane followed its contract, skipped the docs
+      // path, and the gate then required it: the contract told the lane only the first half of the rule
+      test('the lane is told, where it writes its result, that a PR of nothing but tests and docs is read in full', () => {
+        const lane = S.reviewerContract({ role: 'security', outPath: '/run/lane.json' });
+        expect(lane).toMatch(/when EVERY changed path is a test or documentation path[^.]*you must read and list all of them/);
+        // the slice reviewers read their whole slice whatever it holds, so the exception is the lane's alone
+        expect(S.reviewerContract({ role: 'reviewer', outPath: '/run/r.json' })).not.toMatch(/EVERY changed path/);
+      });
+
+      // the rule above asks the lane to notice that nothing in the change is code; the runner already knows which paths the gate will demand
+      // (`laneRequiredPaths`), so the contract names them and the lane has nothing to decide
+      test('the lane contract names the paths the gate will demand, and a slice reviewer\'s does not', () => {
+        const lane = S.reviewerContract({ role: 'security', outPath: '/run/lane.json', paths: ['docs/a.md', 'docs/b.md'] });
+        expect(lane).toContain('exactly these 2 paths in `pathsReviewed`: `docs/a.md`, `docs/b.md`');
+        expect(S.reviewerContract({ role: 'reviewer', outPath: '/run/r.json', paths: ['docs/a.md'] })).not.toMatch(/exactly these/);
+      });
+
+      test('a run of nothing but tests and docs hands the lane exactly the paths the gate then demands', async () => {
+        const only = ['tests/a.test.ts', 'tests/b.test.ts', 'docs/guide.md'];
+        const h = harness({ changedPaths: only, policyJson: { sensitivePaths: ['nothing/**'] } });
+        const manifest = await h.prepare();
+        const lane = manifest.agents.find((agent) => agent.role === 'security');
+        // the contract is written into the brief the lane is told to follow; it names every path the gate will demand
+        expect(fs.readFileSync(lane.briefPath, 'utf8')).toContain(`exactly these ${only.length} paths in \`pathsReviewed\`: ${only.map((p) => `\`${p}\``).join(', ')}`);
+        // and a lane that lists them is covered: the gate no longer answers review-data-unavailable
+        answerReview(manifest, { lane: { findings: [], pathsReviewed: only } });
+        const triage = await h.collect({ now: LATE() });
+        expect(triage.security).not.toMatchObject({ status: 'unavailable' });
       });
 
       test('fail closed: when the path classification cannot be read the lane is excused from nothing', async () => {
@@ -2201,7 +2250,7 @@ describe('rolling verification (kata 630v): freed slots take the next verifiers,
   });
 
   test('read back through the real recorder and reader, the overlapping waves are ONE verifier step, not a refusal and not a sum', async () => {
-    const h = harness({ policyJson: { maxConcurrentAgents: 4 } });
+    const h = harness({ clockSkewMs: 0, policyJson: { maxConcurrentAgents: 4 } });
     h.deps.makeTracer = (runId) => createTracer({ runId, projectRoot: h.repoRoot });
     const pause = (ms = 15) => new Promise((resolve) => setTimeout(resolve, ms));
     const v1 = await toVerify(h);
@@ -2931,7 +2980,7 @@ describe('metrics and the acvv recorder', () => {
   });
 
   test('an agent span ends at its last message: last_message_ts is when its result file arrived, and an agent that never arrived has none', async () => {
-    const h = harness();
+    const h = harness({ clockSkewMs: 0 });
     const m = await h.prepare();
     answerReview(m, { skip: ['reviewer-s1-b'], lane: { findings: [], pathsReviewed: allPaths(h) } });
     // the collector dates an arrival by the result file's change time (ctime), which a writer cannot backdate
@@ -3032,7 +3081,7 @@ describe('metrics and the acvv recorder', () => {
 
   test('read back through the real recorder and reader, a run whose agents ran in several waves has a critical path step per wave, and the lane alone in its wave is named as uncounted (review of PR 270, round 1)', async () => {
     // a cap of 1: the review is three waves (reviewer-s1-a, reviewer-s1-b, the security lane) and the verification three more
-    const h = harness({ policyJson: { maxConcurrentAgents: 1 } });
+    const h = harness({ clockSkewMs: 0, policyJson: { maxConcurrentAgents: 1 } });
     h.deps.makeTracer = (runId) => createTracer({ runId, projectRoot: h.repoRoot });
     const answerWave = async (manifest, answer) => {
       await pause(); // the agents work
@@ -3104,7 +3153,7 @@ describe('metrics and the acvv recorder', () => {
     };
 
     test('a failed state write ends that attempt\'s verdict in error and the retry records the verdict: the window keeps one, and the root stays open until the retry', async () => {
-      const h = harness();
+      const h = harness({ clockSkewMs: 0 });
       failOnce(h);
       const m = await h.prepare();
       answerReview(m, { lane: { findings: [], pathsReviewed: allPaths(h) } });
@@ -3125,7 +3174,7 @@ describe('metrics and the acvv recorder', () => {
     });
 
     test('a throw after the state report was written (final.json cannot be written) ends the verdict in error too: nothing in the run file decides it', async () => {
-      const h = harness();
+      const h = harness({ clockSkewMs: 0 });
       throwOnce(h, 'final.json');
       const m = await h.prepare();
       answerReview(m, { lane: { findings: [], pathsReviewed: allPaths(h) } });
@@ -3143,7 +3192,7 @@ describe('metrics and the acvv recorder', () => {
       ['a failed state write', failOnce],
       ['a throw after the state report was written', (h) => throwOnce(h, 'final.json')],
     ])('read back through the real recorder and reader, the critical path after %s is computed, not MISSING for two verdicts', async (_, failure) => {
-      const h = harness();
+      const h = harness({ clockSkewMs: 0 });
       h.deps.makeTracer = (runId) => createTracer({ runId, projectRoot: h.repoRoot });
       failure(h);
       const m = await h.prepare();
@@ -3231,7 +3280,7 @@ describe('metrics and the acvv recorder', () => {
     async function skewedCollect(skewMs) {
       const h = harness();
       h.deps.notices = [];
-      let skew = 0;
+      let skew = CLOCK_SKEW_MS; // the dispatch is dated behind the files; the collect below is moved by `skewMs`
       h.deps.now = () => Date.now() - skew;
       const m = await h.prepare();
       answerReview(m, { lane: { findings: [], pathsReviewed: allPaths(h) } });

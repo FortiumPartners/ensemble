@@ -7,25 +7,25 @@ metadata:
   category: implementation
 ---
 
-Single-bead entry to the beads execution engine. It runs exactly one bead as a
-one-bead track: the same tech-lead-orchestrator quality loop and Commit Gate
-that /ensemble:beads-build uses for an epic; branching and the change request
-go through the workflow.*/host.* toolchain capabilities (see Preflight) rather
-than beads-build's own resolve-sdlc branching/PR_BACKEND policy. Use
-/ensemble:beads-build for an epic or any multi-bead scope and
-/ensemble:implement-trd-tasks for a TRD.
+Single-bead entry to the beads engine: runs one bead as a one-bead
+track with the same tech-lead-orchestrator quality loop and Commit Gate as
+/ensemble:beads-build. Branching and the change request go through the
+workflow.*/host.* toolchain capabilities (see Preflight), not beads-build's
+resolve-sdlc branching/PR_BACKEND policy. Use /ensemble:beads-build for an epic or
+multi-bead scope and /ensemble:implement-trd-tasks for a TRD.
 
-Rules shared with the other engines: all bead reads/writes go through the tracker.*
-toolchain capabilities (resolved via toolchain-cli; never a direct tracker-binary
-invocation); never stage broadly (no blanket, whole-directory or `.beads/` stage (beads-only), no
-commit that auto-stages tracked files); stage explicit paths only; `.beads/` is beads-only tracker state
-(docs/guides/beads-tracked-export.md); the bead is closed only after its work is
-committed.
+Shared engine rules: bead reads/writes use the tracker.* toolchain capabilities (never the tracker binary); stage explicit
+paths only (never blanket, whole-directory or `.beads/` (beads-only), see docs/guides/beads-tracked-export.md);
+close the bead only after its work is committed.
 
 ## Capabilities
 
 **Required:** tracker.show, tracker.set-status, tracker.close, tracker.comment, host.change-request-create, workflow.branch-create, workflow.status, workflow.commit, workflow.push
 **Optional:** tracker.sync, tracker.close-with-reason, workflow.merge-base
+
+## Lifecycle marks
+
+With a TRD path, build `lifecycle_marks` (the ready-to-run mark command, tag and task-id checks) per the beads-build-wave skill's "Lifecycle marks"; the orchestrator runs it around each builder (`Implement`), test-runner and fix-loop (`Test`) and code-review (`Verification`) dispatch. A failing mark prints `LIFECYCLE MARK FAILED: <message>` once; execution continues.
 
 ## Workflow
 
@@ -41,30 +41,12 @@ Work through the phases in numbered order. Each phase's full instructions are in
 
 **Format:** Pull Request
 
-**Structure:**
-
-- **Git Branch**: Feature branch (bead/<ID>-<slug> when created from the default branch)
-- **Code Changes**: Implementation of the bead with test coverage, committed by explicit pathspec
-- **Closed Bead**: Bead closed with completion comments
-- **Pull Request**: PR created via the configured host adapter (manual fallback when none resolves)
+**Structure:** feature branch (bead/<ID>-<slug>), committed changes with tests, a closed bead, and a PR via the host adapter (manual fallback when none resolves).
 
 ## Expected Input
 
-- **format**: A single bead ID
-- **examples**:
-  - /ensemble:implement-bead beads-042
-  - /ensemble:implement-bead 42
+A single bead ID, e.g. `/ensemble:implement-bead beads-042` or `42`.
 
 ## Validation
 
-- **required_tools**:
-  - Bash
-  - Read
-  - Write
-  - Edit
-  - Grep
-  - Glob
-  - Task
-- **required_external**:
-  - toolchain-cli (packages/development/lib/toolchain-cli.js; resolves the tracker, host and workflow adapters internally)
-  - git (version 2.0+)
+Required tools: Bash, Read, Write, Edit, Grep, Glob, Task. External: toolchain-cli and git 2.0+.

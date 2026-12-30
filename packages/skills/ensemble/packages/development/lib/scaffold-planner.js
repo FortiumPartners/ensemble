@@ -99,6 +99,27 @@ function joinSections(sections) {
   return sections.filter((s) => s !== null && s !== undefined).join('\n');
 }
 /**
+ * The requirements whose PRD block a bead prints: the ones the task satisfies, then the owners
+ * of any criterion it claims. A criterion claimed by a task that does not also [satisfies] the
+ * criterion's own requirement was never printed, so its builder was never told it existed.
+ *
+ * @param {string[]} satisfiesAll requirement ids the task [satisfies]
+ * @param {string[]} acIds criterion ids the task claims
+ * @param {object} prdContext extractPrdContext() output
+ * @returns {string[]}
+ */
+function prdBlockReqIds(satisfiesAll, acIds, prdContext) {
+  const out = [...satisfiesAll];
+  const acs = (prdContext && prdContext.acs) || {};
+  for (const id of acIds || []) {
+    const owner = acs[String(id).toUpperCase()];
+    const reqId = owner && owner.reqId ? owner.reqId.toUpperCase() : null;
+    if (reqId && !out.some((r) => r.toUpperCase() === reqId)) out.push(reqId);
+  }
+  return out;
+}
+
+/**
  * Build a PRD enrichment block for a task that satisfies a given requirement.
  * Returns null when no PRD context is available for the requirement.
  * @param {string} reqId   e.g. "REQ-001"
@@ -119,10 +140,12 @@ function prdEnrichmentSection(reqId, acIds, prdContext) {
   lines.push(`**Requirement ${req.id}**: ${req.title}`);
   lines.push(req.text);
 
-  // Include AC breakdown for the ACs this task validates
+  // Include AC breakdown for the ACs this task validates that belong to THIS requirement. A
+  // block used to list every criterion the task validates, whichever requirement owned it, so
+  // the same merged list repeated under each requirement and none could be told from the others.
   const taskAcs = (acIds || [])
     .map((id) => acs[id.toUpperCase()])
-    .filter(Boolean);
+    .filter((ac) => ac && (!ac.reqId || ac.reqId.toUpperCase() === req.id.toUpperCase()));
   if (taskAcs.length) {
     lines.push('');
     lines.push('**Acceptance Criteria:**');
@@ -202,7 +225,7 @@ function buildImplTaskDescription(task, opts) {
   sections.push(taskReferencesBlock(task, opts, {}));
   sections.push('');
   // Embed actual PRD requirement prose and AC breakdown so agents never need to cross-reference.
-  for (const reqId of satisfiesAll) {
+  for (const reqId of prdBlockReqIds(satisfiesAll, task.validatesAcs, prdContext)) {
     const prdBlock = prdEnrichmentSection(reqId, task.validatesAcs || [], prdContext);
     if (prdBlock) sections.push(prdBlock);
   }
@@ -255,7 +278,7 @@ function buildTestTaskDescription(task, opts) {
   sections.push(taskReferencesBlock(task, opts, { verifiesTaskId: verifies }));
   sections.push('');
   // Embed actual PRD requirement prose and AC breakdown so agents never need to cross-reference.
-  for (const reqId of satisfiesAll) {
+  for (const reqId of prdBlockReqIds(satisfiesAll, task.validatesAcs, prdContext)) {
     const prdBlock = prdEnrichmentSection(reqId, task.validatesAcs || [], prdContext);
     if (prdBlock) sections.push(prdBlock);
   }

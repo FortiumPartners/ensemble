@@ -135,7 +135,7 @@ git rebase upstream/main
        "directory": "packages/my-plugin"
      },
      "devDependencies": {
-       "jest": "^29.7.0"
+       "jest": "^30.5.2"
      }
    }
    ```

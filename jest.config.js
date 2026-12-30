@@ -12,6 +12,14 @@
  * Anchored on `<rootDir>`, not a bare `/\.ensemble/`: jest run with a snapshot as its own root (its path contains
  * `/.ensemble/`) must still find its tests.
  */
+const { resolveTier, FULL_ONLY_EVALS } = require('./scripts/lib/test-tiers');
+
+// Issue #665: on the fast tier the deterministic engine entry evals belong to the full run. The CI step keeps its
+// command (the local CI gate matches it verbatim), so jest itself ignores those files and passes with none to run.
+const fast = resolveTier(process.env, __dirname).tier === 'fast';
+const esc = (f) => `<rootDir>/${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`;
+
 module.exports = {
   modulePathIgnorePatterns: ['<rootDir>/\\.ensemble/'],
+  ...(fast && { testPathIgnorePatterns: ['/node_modules/', ...FULL_ONLY_EVALS.map(esc)], passWithNoTests: true }),
 };

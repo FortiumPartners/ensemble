@@ -52,10 +52,6 @@
     ],
     [
       "git",
-      "merge-base"
-    ],
-    [
-      "git",
       "commit"
     ],
     [
@@ -141,6 +137,17 @@
       ],
       "trd": "TRD-047 lint contract (I1)",
       "justification": "No workflow.* capability stages files (plain-git workflow.commit is `git commit -m` only), so the source now states the staging intent (\"stage exactly that path\") without a literal `git add`; the agent still stages the same explicit paths before workflow.commit."
+    },
+    {
+      "type": "removed",
+      "steps": [
+        [
+          "git",
+          "merge-base"
+        ]
+      ],
+      "trd": "TRD-2026 (issue #658) Deviation",
+      "justification": "The merge base moved out of the skill prose into the engine verb `ensemble review snapshot`, which runs `git merge-base HEAD <default>` itself (falling back to `origin/<default>`) and returns BASE_SHA; the skill states the intent and reads the verb's JSON, so no literal workflow.merge-base call remains in its steps."
     },
     {
       "type": "added",

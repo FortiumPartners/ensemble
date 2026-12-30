@@ -27,6 +27,7 @@ const path = require('path');
 const { sortKeys } = require('./envelope');
 const { git, gitProbe } = require('./git');
 const { resolveInteractivity } = require('./interactivity');
+const lifecycleMarks = require('./lifecycle-marks');
 const { engineError, isResult, needsAgent, needsChoice, refused } = require('./result');
 const { ROLES, roleOfStep } = require('./roles');
 const { isInside, realpathOfNearestAncestor, validateInput } = require('./validate');
@@ -143,12 +144,13 @@ function sha256(text) {
  * Hand a step to the model.
  *
  * @param {object} call the dispatcher's call object
- * @param {{role: string, agents: {name: string, label?: string, brief: object, prompt?: string}[]}} request
- *   `brief` carries the role's own fields; the engine adds `head`, `role` and `step`
+ * @param {{role: string, agents: {name: string, label?: string, brief: object, prompt?: string}[], lifecycle?: {trd: string}}} request
+ *   `brief` carries the role's own fields; the engine adds `head`, `role` and `step`. `lifecycle.trd` is the TRD whose
+ *   report this dispatch belongs to: with it the engine writes the phase span's start mark (issue #633).
  * @returns {object} a tagged `NEEDS_AGENT` result, or a tagged refusal when HEAD cannot be read
  * @throws {Error} a plain Error when the verb built an invalid brief: that is an engine bug
  */
-function handOff(call, { role, agents }) {
+function handOff(call, { role, agents, lifecycle }) {
   if (!Object.prototype.hasOwnProperty.call(ROLES, role)) {
     throw new Error(`handOff: unknown role '${role}'`);
   }
@@ -197,8 +199,12 @@ function handOff(call, { role, agents }) {
     };
   });
 
+  // Issue #633: the dispatch is where the engine starts the phase span; accept ends it.
+  const sidecarDir = path.join(dirs.run, 'lifecycle');
+  const lifecycleWarnings = manifest.flatMap(agent => lifecycleMarks.markStart(call, { lifecycle, role, safeDir: dir => safeStateDir(call, dir), sidecarDir, step: agent.step }));
+
   return needsAgent(
-    { agents: manifest, baseHead: head, dispatch: DISPATCH_NOTE, runId },
+    { agents: manifest, baseHead: head, dispatch: DISPATCH_NOTE, ...(lifecycleWarnings.length > 0 ? { lifecycleWarnings } : {}), runId },
     {
       calls: manifest.map(agent => ({ args: acceptArgs(runId, agent.step, agent.outPath), verb: 'implement accept' })),
       verb: 'implement accept',
@@ -447,6 +453,14 @@ function acceptResult(call, { step, resultFile, waitSeconds = 0 }) {
   }
   writeFileSafely(target, body);
 
+  // Issue #633: an accepted result ends the span its hand-off started. Once only; a failure is carried, never raised.
+  const markDirs = { safeDir: dir => safeStateDir(call, dir), sidecarDir: path.join(dirs.run, 'lifecycle'), step };
+  const lifecycleWarnings = lifecycleMarks.markEnd(call, markDirs);
+  // O1: the builder's own Test and Verification dispatches are marked by the skill; the engine checks they were.
+  if (role === 'builder-wave' && result.status === 'done' && Array.isArray(brief.beads) && lifecycleWarnings.length === 0) {
+    lifecycleWarnings.push(...lifecycleMarks.checkWaveMarks(call, { ...markDirs, beads: brief.beads }));
+  }
+
   return {
     ACCEPTED: true,
     HEAD: head,
@@ -455,6 +469,7 @@ function acceptResult(call, { step, resultFile, waitSeconds = 0 }) {
     RESULT_SHA256: record.resultSha256,
     ROLE: role,
     STEP: step,
+    ...(lifecycleWarnings.length > 0 ? { LIFECYCLE_WARNINGS: lifecycleWarnings } : {}),
   };
 }
 

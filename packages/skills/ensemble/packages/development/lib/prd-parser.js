@@ -39,9 +39,6 @@
 
 const REQ_RE = /^#{1,4}\s+(REQ-\d+)\s*(?:[—–-]|:)\s*(.+)/i;
 const AC_RE = /^\s*(?:[-*+]\s+)?(?:\*\*)?(AC-\d+-\d+):?(?:\*\*)?:?\s*(.+)/i;
-const GIVEN_RE = /\bGiven\b([^,]*)/i;
-const WHEN_RE = /\bWhen\b([^,]*)/i;
-const THEN_RE = /\bThen\b([^.]*)/i;
 
 // ---------------------------------------------------------------------------
 // extractReqPriorities — minimal REQ-NNN + MoSCoW priority scan
@@ -148,6 +145,10 @@ function parseReqSection(reqId, title, lines) {
     const acMatch = line.match(AC_RE);
     if (acMatch) {
       acIds.push(acMatch[1].toUpperCase());
+    } else if (/^\s*#{1,6}\s+/.test(line)) {
+      // A sub-heading ("#### Placement and naming") is structure, not requirement prose; its words
+      // used to be appended to the requirement's text.
+      continue;
     } else {
       // Strip markdown heading markers, **bold**, and leading bullet/list markers
       const stripped = line
@@ -170,16 +171,41 @@ function parseReqSection(reqId, title, lines) {
  */
 function parseAcLine(acId, reqId, body) {
   const clean = body.replace(/\s+/g, ' ').replace(/\*\*([^*]+)\*\*/g, '$1').trim();
-
-  const givenMatch = clean.match(GIVEN_RE);
-  const whenMatch = clean.match(WHEN_RE);
-  const thenMatch = clean.match(THEN_RE);
-
-  const given = givenMatch ? givenMatch[1].replace(/^,\s*/, '').trim() : '';
-  const when = whenMatch ? whenMatch[1].replace(/^,\s*/, '').trim() : '';
-  const then = thenMatch ? thenMatch[1].replace(/^\s*/, '').trim() : '';
-
+  const { given, when, then } = splitGivenWhenThen(clean);
   return { id: acId, reqId, given, when, then, text: clean };
+}
+
+const GWT_KEYWORD_RE = /\b(Given|When|Then)\b/gi;
+const GWT_ORDER = ['given', 'when', 'then'];
+
+/**
+ * Split a criterion at its Given / When / Then keywords, each clause running to the next
+ * keyword (or the end). The clauses used to be read with `[^,]*` and `[^.]*`, which stopped at the
+ * first comma or period, so a criterion mentioning a file name ("spec.yaml"), a version, or a
+ * second sentence reached a builder cut in half.
+ */
+function splitGivenWhenThen(clean) {
+  const marks = [];
+  let next = 0;
+  for (const m of clean.matchAll(GWT_KEYWORD_RE)) {
+    const keyword = m[1].toLowerCase();
+    // Keywords count in order, each once: a "when" inside the Then clause is prose, not a marker.
+    if (GWT_ORDER.indexOf(keyword) >= next) {
+      marks.push({ keyword, start: m.index, end: m.index + m[0].length });
+      next = GWT_ORDER.indexOf(keyword) + 1;
+    }
+  }
+  const out = { given: '', when: '', then: '' };
+  marks.forEach((mark, i) => {
+    const stop = i + 1 < marks.length ? marks[i + 1].start : clean.length;
+    out[mark.keyword] = clean
+      .slice(mark.end, stop)
+      .replace(/^[\s,;:]+/, '')
+      .replace(/[\s,;:]+$/, '')
+      .replace(/\.$/, '')
+      .trim();
+  });
+  return out;
 }
 
 /**

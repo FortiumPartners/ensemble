@@ -1,0 +1,1 @@
+../../development/lib/lifecycle-report-cli.js

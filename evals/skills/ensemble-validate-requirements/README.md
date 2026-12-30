@@ -4,7 +4,7 @@ Scope: the pre-implementation traceability gate. `/ensemble-development:ensemble
 
 ## Fixture
 
-`fixture/docs/PRD/` is the seeded slugify PRD (REQ-001 to REQ-003, copied from the `ensemble-create-trd` fixture). `fixture/docs/TRD/TRD-2026-c3d4e5f6-slugify.md` is a TRD with known defects: TRD-003 satisfies REQ-009 (not in the PRD: an error, so `ok` is false), no task satisfies REQ-003 (warning), TRD-002 and TRD-003 have no `-TEST` pair (warnings; TRD-001 has one), and `### TRD-004` is a heading-style id, which is not a task (so `stats.tasks` is 4). No constitution file: the skill has no constitution gate.
+`fixture/docs/PRD/` is the seeded slugify PRD (REQ-001 to REQ-003, copied from the `ensemble-create-trd` fixture). `fixture/docs/TRD/TRD-2026-c3d4e5f6-slugify.md` is a TRD with known defects: TRD-003 satisfies REQ-009 (not in the PRD: an error, so `ok` is false), no task satisfies REQ-003 (an error), AC-002-1 and AC-003-1 are claimed by no task (errors; TRD-001-TEST claims AC-001-1 and AC-001-2), TRD-002 and TRD-003 have no `-TEST` pair (warnings; TRD-001 has one), and `### TRD-004` is a heading-style id, which is not a task (so `stats.tasks` is 4). No constitution file: the skill has no constitution gate.
 
 ## How it is checked
 

@@ -15,9 +15,10 @@ Generate task list with TRD-NNN IDs and traceability annotations
 Generate a paired test task for every user-facing implementation task
 
 - If $ARGUMENTS contains '--parser-tables': skip this step.
-- For every user-facing TRD-NNN task generate a TRD-NNN-TEST task. Every TRD-NNN-TEST line MUST begin with the same checkbox-prefix requirement as implementation tasks -- `- [ ] ` (or `- [x] ` if already complete) -- immediately before **TRD-NNN-TEST**.
+- For every user-facing TRD-NNN task generate a TRD-NNN-TEST task. Every TRD-NNN-TEST line MUST begin with the same checkbox-prefix requirement as implementation tasks.
 - Test tasks carry `[verifies TRD-NNN] [satisfies REQ-NNN] [depends: TRD-NNN]` annotations and a `Validates PRD ACs: AC-NNN-M, ...` field.
-- Under each test task add a `Test AC:` checklist with one single-line `- [ ] Scenario: <title> -- Given <...>, When <...>, Then <...>` item per AC-NNN-M in its Validates PRD ACs, indented strictly deeper than the `Test AC:` label (items at the same or shallower indent are silently dropped by the parser). This is the only place scenario text goes; no separate `## Scenarios` heading.
+- Every AC-NNN-M must be in some `-TEST` task's `Validates PRD ACs:` or `validate` fails; person-only: `Manually verified PRD ACs: AC-NNN-M - <why>`.
+- Under each test task add a `Test AC:` checklist with one single-line `- [ ] Scenario: <title> -- Given <...>, When <...>, Then <...>` item per AC-NNN-M in its Validates PRD ACs, indented strictly deeper than the `Test AC:` label (shallower items are silently dropped). This is the only place scenario text goes; no separate `## Scenarios` heading.
 - If BDD_MODE.enabled each test task carries >=3 scenario items and implement-trd-tasks routes `-TEST` tasks through Reqnroll ("TRD commands" in `packages/reqnroll/skills/reqnroll/SKILL.md`); otherwise write one item per AC-NNN-M and never mention Reqnroll.
 
 #### Step 3.3: Dependency Mapping and PR Boundary Design

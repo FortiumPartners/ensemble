@@ -24,3 +24,4 @@
 - [ ] **TRD-002-TEST**: Test delete (1h) [verifies TRD-002] [satisfies REQ-002] [depends: TRD-002]
   - Test AC:
     - [ ] Delete tests pass
+    - Validates PRD ACs: AC-002-1

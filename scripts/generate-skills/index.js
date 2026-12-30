@@ -141,7 +141,7 @@ function plan({ root = ROOT, vendor = true } = {}) {
   for (const pkg of packages) {
     const pkgRoot = path.join(packagesDir, pkg);
     // Preserve package-relative require/data/adapter discovery paths, without runtime hooks.
-    for (const tree of ['lib', 'toolchain', 'skills', 'data', 'templates']) {
+    for (const tree of ['lib', 'toolchain', 'skills', 'data', 'templates', 'config']) {
       for (const rel of filesBelow(path.join(pkgRoot, tree))) {
         const source = path.join(pkgRoot, tree, rel);
         const bytes = fs.readFileSync(source);

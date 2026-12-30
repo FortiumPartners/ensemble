@@ -42,6 +42,7 @@ const { flipCheckboxes, readReview } = require('./implement-close');
 const { loadModel } = require('./implement-plan');
 const { gitProbe, remoteDefaultBranch } = require('../git');
 const { loadPolicy } = require('../policy');
+const { requireCompletePlan } = require('../plan-gate');
 
 /** Drop keys whose value is undefined, so an absent flag stays absent. */
 function defined(object) {
@@ -247,6 +248,12 @@ function nextStep(call) {
   }
 
   const step = decision.step;
+  // Issue #642: the first step that starts building is refused while the plan is incomplete, on
+  // a fresh run and on a resume of an existing epic alike.
+  if (step.id === 'delegate') {
+    const incomplete = requireCompletePlan(call, model.trdPath);
+    if (incomplete) return incomplete;
+  }
   const built = actionArgs(call, step, state, context);
   if (isResult(built)) return built;
   return {

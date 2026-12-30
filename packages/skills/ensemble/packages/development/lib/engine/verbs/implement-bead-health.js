@@ -292,7 +292,8 @@ function checkReferences(call, { beads, rootEpicId, trdPath, warnings, requireAl
       if (shown.kind === 'gate') return shown.result;
       if (shown.kind !== 'ok') return unavailable('REFERENCES_UNREADABLE', shown.message);
     }
-    const context = runTrd(call, ['bead-context', '--bead', beadId, '--trd', trdPath]);
+    // Plan coverage is `implement delegate`'s own gate (issue #642), made once before this call; this reads references only.
+    const context = runTrd(call, ['bead-context', '--bead', beadId, '--trd', trdPath, '--no-plan-check']);
     if (!context.json) {
       return unavailable(
         'BEAD_CONTEXT_UNREADABLE',

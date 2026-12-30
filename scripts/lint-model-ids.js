@@ -3,15 +3,19 @@
 /**
  * Lint script: scans all command and agent YAML files for model: fields
  * and validates them against the supported tier aliases (high/medium/low).
- * The generator maps these tiers to Claude Code's portable model aliases
- * (opus/sonnet/haiku) at build time.
+ * The generator maps tiers to Claude Code's portable model aliases
+ * (opus/sonnet/haiku) at build time; a pinned model id would 400 on Bedrock.
+ * It also validates per-phase `Model: <tier|model-id>` lines in skill markdown
+ * (a phase or step may run on a different model from the command; only these
+ * lines accept a Claude model id). LINT_MODEL_IDS_ROOT overrides the scanned root (tests).
  * Exit 0 = all clean; Exit 1 = unknown model values found.
  */
 const path = require('path');
 const fs = require('fs');
 
-const ROOT = path.resolve(__dirname, '..');
+const ROOT = process.env.LINT_MODEL_IDS_ROOT ? path.resolve(process.env.LINT_MODEL_IDS_ROOT) : path.resolve(__dirname, '..');
 const { findSkillModelDrift } = require('./lib/skill-model-drift');
+const { isTier, isValidModelValue, findPhaseModelLines } = require('./lib/model-tier');
 
 function findYamlFiles() {
   const results = [];
@@ -69,11 +73,46 @@ function extractModelValue(yamlContent) {
   return match ? match[1] : null;
 }
 
+/** packages/<pkg>/skills/<skill>/SKILL.md and references/*.md, where a `Model:` line may appear. */
+function findSkillMarkdownFiles(root) {
+  const results = [];
+  const packagesDir = path.join(root, 'packages');
+  if (!fs.existsSync(packagesDir)) return results;
+  for (const pkg of fs.readdirSync(packagesDir)) {
+    const skillsDir = path.join(packagesDir, pkg, 'skills');
+    if (!fs.existsSync(skillsDir) || !fs.statSync(skillsDir).isDirectory()) continue;
+    for (const skill of fs.readdirSync(skillsDir)) {
+      const skillDir = path.join(skillsDir, skill);
+      if (!fs.statSync(skillDir).isDirectory()) continue;
+      const skillFile = path.join(skillDir, 'SKILL.md');
+      if (fs.existsSync(skillFile)) results.push(skillFile);
+      const refs = path.join(skillDir, 'references');
+      if (fs.existsSync(refs) && fs.statSync(refs).isDirectory()) {
+        for (const f of fs.readdirSync(refs).filter(n => n.endsWith('.md'))) results.push(path.join(refs, f));
+      }
+    }
+  }
+  return results;
+}
+
+/** One message per invalid per-phase `Model:` line under root. */
+function findPhaseModelErrors(root) {
+  const errors = [];
+  for (const file of findSkillMarkdownFiles(root)) {
+    for (const { line, heading, value } of findPhaseModelLines(fs.readFileSync(file, 'utf8'))) {
+      if (!isValidModelValue(value)) {
+        errors.push(
+          `${path.relative(root, file)}:${line}: Model: ${value} under "${heading}" (not a valid tier or Claude model id — use high, medium, low, or e.g. claude-sonnet-4-6)`
+        );
+      }
+    }
+  }
+  return errors;
+}
+
 function main() {
   const yamlFiles = findYamlFiles();
   const errors = [];
-  const VALID_TIERS = ['high', 'medium', 'low'];
-  const VALID_VALUES = new Set(VALID_TIERS);
 
   for (const filePath of yamlFiles) {
     const content = fs.readFileSync(filePath, 'utf8');
@@ -87,10 +126,12 @@ function main() {
       }
       continue;
     }
-    if (!VALID_VALUES.has(modelValue)) {
+    if (!isTier(modelValue)) {
       errors.push(`${relPath}: model: ${modelValue} (not a valid tier — use high, medium, or low)`);
     }
   }
+
+  errors.push(...findPhaseModelErrors(ROOT));
 
   // A skill-backed command's tier only takes effect through the skill's own front matter.
   errors.push(...findSkillModelDrift(ROOT));
@@ -105,4 +146,6 @@ function main() {
   }
 }
 
-main();
+if (require.main === module) main();
+
+module.exports = { extractModelValue, findPhaseModelErrors, findSkillMarkdownFiles };

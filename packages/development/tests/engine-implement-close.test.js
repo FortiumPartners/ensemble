@@ -181,6 +181,10 @@ describe('close proceeds only when every precondition holds', () => {
     expect(exitCode).toBe(0);
     expectMatchesOutputSchema(spec('close'), envelope);
     expect(envelope.data).toMatchObject({ MODE: 'single-pr', OVERRIDDEN: false, REVIEW: 'complete', VERDICT: 'COMPLETE' });
+    // TRD-005: this fixture pair is untagged, so the lifecycle report fails visibly and changes nothing else.
+    expect(envelope.data.MESSAGE).toMatch(/LIFECYCLE REPORT FAILED: \S+/);
+    expect(envelope.data.WARNINGS.some(w => /^LIFECYCLE REPORT FAILED: \S+/.test(w))).toBe(true);
+    expect(envelope.data).not.toHaveProperty('LIFECYCLE_REPORT_PATH');
 
     const epic = fx.tracker.issues().find(issue => issue.id === epicId(fx));
     expect(epic.status).toBe('closed');

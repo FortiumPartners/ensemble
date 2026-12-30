@@ -139,6 +139,9 @@ describe('Pi generator: self-contained package output roots', () => {
     const piFiles = walk(piRoot);
     expect(piFiles.length).toBeGreaterThan(0); // the scan is not vacuous
     for (const file of piFiles) {
+      // skill-commands.json is the one place that names the self-contained package's skills on
+      // purpose: it lists every skill Pi would register so the extension can hide the unfronted ones.
+      if (file === 'skill-commands.json') continue;
       const content = fs.readFileSync(inPi(file), 'utf-8');
       expect(`${file}\n${content}`).not.toMatch(/ensemble[-:]assess/);
     }

@@ -16,6 +16,7 @@ Refine an existing TRD from stakeholder feedback, research, or identified gaps, 
 - Foreman mode: `--foreman` or non-empty env FOREMAN_TASK_TITLE; same grants as the flag; CI/ENSEMBLE_NON_INTERACTIVE never imply it; `--foreman` below means it.
 - --collab and --long-lived are mutually exclusive with --foreman: passing both HALTs before any phase runs, with 'ERROR: --collab requires a human reviewer and cannot be combined with --foreman (non-interactive mode). Drop one of the two flags.'
 - Under --foreman with no TRD path argument (or with --list), HALT: 'ERROR: --foreman requires an explicit TRD path.' Never pick a TRD by score, recency, glob, or plausibility.
+- A heading followed by `Model: <tier|model-id>` runs that step in a subagent on that model; else the command's.
 - Never edit the Master Task List grammar: keep every task line as `- [ ] **TRD-NNN**` / `- [ ] **TRD-NNN-TEST**` (checkbox prefix required by trd-cli's parser) and every `### PR N:` heading followed by its `**Shippable State:**` line.
 
 ## Arguments
@@ -45,9 +46,7 @@ Work through the phases in numbered order. Each phase's full instructions are in
 
 **Structure:**
 
-- **Updated TRD**: Enhanced TRD with feedback incorporated
-- **Version History**: Changelog of updates and refinements
-- **Acceptance Criteria Traceability**: Updated matrix linking PRD requirements to TRD implementation and test tasks
-- **Design Readiness Scorecard**: Re-scored readiness dimensions with delta comparison (if applicable)
-- **Changelog Entry**: Dated version entry listing all changes made during refinement
-- **Configure-Team Suggestion**: Recommendation to re-run /ensemble:configure-team if task changes exceed 20% delta
+- **Updated TRD**: feedback incorporated, with Version History and a dated Changelog Entry
+- **Acceptance Criteria Traceability**: updated matrix linking PRD requirements to TRD implementation and test tasks
+- **Design Readiness Scorecard**: re-scored dimensions with delta comparison (if applicable)
+- **Configure-Team Suggestion**: re-run /ensemble:configure-team if tasks change over 20%

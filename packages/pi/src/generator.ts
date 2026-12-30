@@ -33,6 +33,7 @@ import { GeneratorOptions, GenerateResult, TransformResult, CommandYaml } from '
 import { hasGeneratedMarker, isValidSkillName, skillOfPrompt } from './generated-marker';
 import { transformCommand } from './transformers/command-transformer';
 import { buildAgentResult } from './transformers/agent-transformer';
+import { writeSkillManifest } from './skill-manifest';
 import { copySkills } from './transformers/skill-copier';
 import { bundleLibs } from './transformers/lib-bundler';
 import * as path from 'path';
@@ -1130,5 +1131,8 @@ export async function generateSelfContainedPackages(
 export async function generateAll(options: GeneratorOptions): Promise<GenerateResult> {
   const piRoot = await generate(options);
   const packages = await generateSelfContainedPackages(options);
+  // Last: the manifest lists the skills and prompts of ensemble-pi and of every
+  // self-contained package, so it reads the final state of all of them.
+  if (!options.dryRun) writeSkillManifest(options.outputRoot, options.sourceRoot);
   return { pruned: [...piRoot.pruned, ...packages.pruned].sort() };
 }

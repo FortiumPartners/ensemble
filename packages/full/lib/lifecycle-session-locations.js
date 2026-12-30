@@ -1,0 +1,1 @@
+../../development/lib/lifecycle-session-locations.js

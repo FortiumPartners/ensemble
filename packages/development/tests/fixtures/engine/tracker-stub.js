@@ -886,10 +886,18 @@ function fixtureTrd(options = {}) {
   const {
     interPhaseDepends = false,
     prd = false,
+    manual = {},
     satisfies = {},
     synth = true,
     targetFiles = false,
+    validates = {},
   } = options;
+  // Per-task PRD criterion claims, only for scenarios that check criteria: `validates` maps a task
+  // id to its `Validates PRD ACs:` text, `manual` to its `Manually verified PRD ACs:` text.
+  const claims = id => [
+    ...(validates[id] ? [`  - Validates PRD ACs: ${validates[id]}`] : []),
+    ...(manual[id] ? [`  - Manually verified PRD ACs: ${manual[id]}`] : []),
+  ];
   // A `Target File` line only when a scenario needs one: the default output stays byte-identical
   // to what PR 2 and PR 3's suites already pin.
   const target = file => (targetFiles ? [`  - Target File: ${file}`] : []);
@@ -922,6 +930,7 @@ function fixtureTrd(options = {}) {
     '',
     '- [ ] **TRD-001-TEST**: Widget storage tests (1h) [depends: TRD-001]',
     ...target('tests/widget-store.test.js'),
+    ...claims('TRD-001-TEST'),
     '  - Test AC:',
     '    - [ ] Scenario: storing a widget keeps it',
     '',
@@ -931,6 +940,7 @@ function fixtureTrd(options = {}) {
     '',
     '- [ ] **TRD-002-TEST**: Widget read tests (1h) [depends: TRD-002]',
     ...target('tests/widget-read.test.js'),
+    ...claims('TRD-002-TEST'),
     '  - Test AC:',
     '    - [ ] Scenario: reading a stored widget returns it',
     '',
@@ -946,6 +956,7 @@ function fixtureTrd(options = {}) {
     '',
     '- [ ] **TRD-003-TEST**: Widget deletion tests (1h) [depends: TRD-003]',
     ...target('tests/widget-delete.test.js'),
+    ...claims('TRD-003-TEST'),
     '  - Test AC:',
     '    - [ ] Scenario: deleting a widget removes it',
     '',
@@ -954,6 +965,7 @@ function fixtureTrd(options = {}) {
     '    - [ ] Storage reports widget counts',
     '',
     '- [ ] **TRD-004-TEST**: Widget report tests (1h) [depends: TRD-004]',
+    ...claims('TRD-004-TEST'),
     '  - Test AC:',
     '    - [ ] Scenario: the report counts stored widgets',
     ''
@@ -966,15 +978,28 @@ function fixtureTrd(options = {}) {
  * satisfy, one per MoSCoW priority that matters, so a scenario can show a `Could` requirement
  * stays informational while a `Must` one does not.
  *
- * @param {{noPriorities?: boolean, unsatisfied?: boolean}} [options]
+ * @param {{acs?: boolean, noPriorities?: boolean, unsatisfied?: boolean}} [options]
+ *   `acs` adds acceptance criteria: AC-001-1..3 under REQ-001 (Must), AC-002-1 under REQ-002
+ *   (Should) and AC-003-1 under REQ-003 (Could);
  *   `unsatisfied` adds a fourth `Must` requirement no task satisfies, which is the one case
  *   Step 3 must report; `noPriorities` strips every MoSCoW line, which is the coverage sanity
  *   check's own case.
  * @returns {string} the PRD markdown
  */
 function fixturePrd(options = {}) {
-  const { noPriorities = false, unsatisfied = false } = options;
+  const { acs = false, noPriorities = false, unsatisfied = false } = options;
   const priority = word => (noPriorities ? [] : [`**Priority:** ${word}`, '']);
+  // Acceptance criteria only for scenarios that check them, so the default PRD is unchanged.
+  const criteria = (req, count, what) =>
+    acs
+      ? [
+          ...Array.from({ length: count }, (_, i) => {
+            const n = i + 1;
+            return `- AC-${req}-${n}: Given a widget, when ${what} ${n}, then the outcome ${n} is observable.`;
+          }),
+          '',
+        ]
+      : [];
   const lines = [
     '# PRD: Widget Engine',
     '',
@@ -985,16 +1010,19 @@ function fixturePrd(options = {}) {
     ...priority('Must'),
     'Widgets can be stored.',
     '',
+    ...criteria('001', 3, 'store case'),
     '### REQ-002: Delete widgets',
     '',
     ...priority('Should'),
     'Widgets can be deleted.',
     '',
+    ...criteria('002', 1, 'delete case'),
     '### REQ-003: Report widgets',
     '',
     ...priority('Could'),
     'Widget counts can be reported.',
     '',
+    ...criteria('003', 1, 'report case'),
   ];
   if (unsatisfied) {
     lines.push('### REQ-004: Audit widgets', '', ...priority('Must'), 'Widget edits are audited.', '');

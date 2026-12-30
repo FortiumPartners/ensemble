@@ -22,6 +22,7 @@ const SPECS = [
   require('../verbs/implement-plan').spec,
   require('../verbs/implement-pr').spec,
   require('../verbs/implement-resume').spec,
+  require('../verbs/implement-review-criteria').spec,
   require('../verbs/implement-scaffold').spec,
   require('../verbs/implement-team').spec,
   require('../verbs/implement-verify').spec,

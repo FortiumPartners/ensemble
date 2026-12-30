@@ -136,7 +136,9 @@ function runPhaseTests(call, { file, framework }) {
     })),
     passed,
     skipped: count(data.skipped),
-    success: data.success,
+    // A run that executed no test at all is not a pass: a Target File that matches nothing, or a
+    // runner that found no suite, exits 0 with total 0 and proved nothing about the phase.
+    success: data.success && total > 0,
     total,
   };
 }

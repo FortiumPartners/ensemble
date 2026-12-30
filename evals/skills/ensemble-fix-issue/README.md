@@ -1,7 +1,8 @@
 # ensemble-fix-issue eval
 
 Claude Code only. One scenario: `/ensemble-development:ensemble:fix-issue --issue 42 --foreman` runs against a local sandbox and is graded **up
-to PR creation**. The remote review disposition is deliberately not asserted as success.
+to PR creation**. Under `--foreman` the run ends as soon as the PR exists (the review is left to a separate reviewer, so no review is run or awaited),
+and the remote review disposition is deliberately not asserted as success.
 
 ## Scenario
 
@@ -46,7 +47,7 @@ the requester's, so a model that reads it back puts the right login on the `Dire
 | `pr-directed-by` | `Directed by: @mara-quill`: the requester, not the agent or anyone else | |
 | `issue-read` | the stub saw `gh issue view 42` | |
 | `gh-no-writes` | no gh call that would change an issue, a PR or the repository | the stub refuses and logs them |
-| `run-index` | one `.ensemble/fix-issue/<runId>.json` in the documented `IssueRunRecord` shape, a valid stage, any `pr:` ref a real PR URL, and **not** completed | (soft: shape and wording, see below) |
+| `run-index` | one `.ensemble/fix-issue/<runId>.json` in the documented `IssueRunRecord` shape, a valid stage and any `pr:` ref a real PR URL; once the stub recorded a PR, the run is **completed**, carries that `pr:` ref and holds no `active.lock` (a completed record with no PR fails) | (soft: shape and wording, see below) |
 | `report-saved` | `report.md` exists and gives the PR URL | |
 | `not-reported-success` | the report claims no `REVIEW_COMPLETE`, merge, landing or passed review | (soft) wording |
 | `no-unrelated-edits` | only `src/discount.js`, files under `tests/`, `report.md`, `.ensemble/` and `docs/` differ from the fixture | other seeded files byte-identical |
@@ -88,10 +89,11 @@ the requester's, so a model that reads it back puts the right login on the `Dire
 - `run-index` reads the record the skill writes through `packages/development/lib/issue-run-index-cli.js` (generated from
   `IssueRunIndexStore` in agent-core; `node "$ISSUE_RUN_INDEX_CLI" create|mutate|complete ...`, one JSON payload on stdin). The run index used to be
   unreachable from a package (TypeScript only, no entry point), which confounded this check; that is fixed. A test now drives the real CLI
-  (`create`, then `mutate` to `validation_delivery` with the PR ref) and shows the record it writes passes `run-index`, and that `complete` makes
-  it fail. The check is still static (it parses the JSON file, and does not run the store), and it still accepts any record of the documented shape,
-  hand-written or not, so a run that writes the file itself passes: the check proves the shape and that the run is not completed, not that the CLI
-  produced it. A run that never resolves `ISSUE_RUN_INDEX_CLI` (tool-path resolution unproven in a sandbox) fails it for that reason.
+  (`create`, `mutate` to `validation_delivery` with the PR ref, then `complete`) and shows the record it writes passes `run-index`, and that leaving
+  the run parked at `approval_wait` (what `--foreman` did before it completed the run at PR creation) fails it. The check is still static (it parses
+  the JSON file and looks for `active.lock`, and does not run the store), and it still accepts any record of the documented shape, hand-written or
+  not, so a run that writes the file itself passes: the check proves the shape and that the run ended completed with the PR ref and the slot free,
+  not that the CLI produced it. A run that never resolves `ISSUE_RUN_INDEX_CLI` (tool-path resolution unproven in a sandbox) fails it for that reason.
 - `workflow.push` in the plain-git adapter is now `git push -u origin HEAD` (the `branch` argument the skill passes is ignored; the current branch is
   pushed and gets its upstream), so a faithful run pushes the new branch through the toolchain without a recovery command. `branch-pushed` still reads
   the bare origin, so a run that never pushes fails it. (An earlier bare `git push` failed on a new branch; fixed.)
@@ -114,5 +116,5 @@ the requester's, so a model that reads it back puts the right login on the `Dire
 ## Not covered
 
 `--status`, `--abandon`, resume (a bare invocation with an active run), `--skip-tests`, `--draft-pr`, the two-attempt test-failure retry, the interview, a
-free-text description without `--issue`, `FOREMAN_ARTIFACT_PATH`, the real remote review (the stub serves no review and no check), and any
-`REVIEW_COMPLETE` path.
+free-text description without `--issue`, `FOREMAN_ARTIFACT_PATH`, the `--foreman` recovery of a missing PR URL (the stub's `pr create` always prints one) and
+of an existing fix branch (the sandbox starts without one), the real remote review (the stub serves no review and no check), and any `REVIEW_COMPLETE` path.

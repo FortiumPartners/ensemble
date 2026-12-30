@@ -40,11 +40,12 @@ jobs:
     uses: ./.github/workflows/release-spend.yml
     with:
       run_paid_eval: true
-      max_usd: 30
-      # First gated release only (v10.0.0 -> 10.1.21): the previous release's packages cost too much to re-measure inside the
-      # cap, so this run's report becomes the baseline. Self-limiting: it matches only this evals tree while the previous
-      # release has no usable baseline, and a later release carries its own.
-      adopt_current_as_baseline_for_evals_tree: cb8f34ab983b0e7251db5155a22700ea640f460c
+      # A release PR starts with no eval cache (caches are scoped to the ref that saved them), so its first run
+      # pays for a whole loop: about $34 to $36. 30 stopped the loop before every eval had started.
+      max_usd: 45
+      # The re-measure of the previous release gets what is left of this after the current run's own loop. At 40 it was
+      # left with about 22 USD and stopped before the last three evals, so the baseline silently lost coverage.
+      bootstrap_max_usd: 60
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
@@ -117,4 +118,6 @@ jobs:
         run: npm run validate
 
       - name: Run tests
+        env:
+          LIFECYCLE_BOUND_FULL: '1'
         run: npm test

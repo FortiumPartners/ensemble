@@ -187,6 +187,16 @@ function fakeModel(fx, envelope) {
     } else if (agent.role === 'pr-prose') {
       const brief = JSON.parse(fs.readFileSync(path.join(fx.dir, agent.briefPath), 'utf8'));
       write(fx.dir, agent.outPath, JSON.stringify({ head: brief.head, role: agent.role, step: agent.step, ...PROSE }));
+    } else if (agent.role === 'criteria-review') {
+      // The independent criterion reviewer: every dispatched criterion is covered by the scripted build's real test file.
+      const result = { ...agent.resultTemplate };
+      result.rows = agent.resultTemplate.rows.map(row => ({
+        ...row,
+        evidence: [{ file: 'test/slugify.test.js', line: 1 }],
+        note: 'the scripted build\'s real test exercises it',
+        status: 'covered',
+      }));
+      write(fx.dir, agent.outPath, JSON.stringify(result));
     } else {
       // The real runner owns coverage, tests, collection and the final review verdict.
       const paths = agent.paths || git(fx, 'diff', '--name-only', fx.base, 'HEAD').split('\n').filter(Boolean);
@@ -225,6 +235,8 @@ function drive(fx, { beforeClose } = {}) {
     const action = data.ACTION;
     seen.push(action.id);
     if (action.id === 'close' && beforeClose) return beforeClose(fx);
+    // The implement-trd-tasks skill runs the independent criterion review before `close`, and `close` refuses without it.
+    if (action.id === 'close') follow(fx, cli(fx, ['implement', 'review-criteria', TRD]));
     follow(fx, cli(fx, [...action.verb.split(' '), '--stdin'], action.args));
   }
   throw new Error('driver did not reach COMPLETE');
@@ -339,6 +351,8 @@ function probePair(name) {
   try {
     if (name === 'close') {
       return drive(fx, { beforeClose: () => {
+        // `close` refuses without a recorded criterion review before it looks at open beads, so record one first.
+        follow(fx, cli(fx, ['implement', 'review-criteria', TRD]));
         const story = fx.tracker.issues().find(issue => /:pr:1\]/.test(issue.title));
         tool(fx, 'tracker.set-status', { id: story.id, status: 'open' });
         return pair(preload => cli(fx, ['implement', 'close', TRD], undefined, { mutation: preload }));

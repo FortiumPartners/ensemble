@@ -65,6 +65,17 @@ describe('the budgeting script', () => {
     expect(out.remaining).toBe(16.5);
   });
 
+  test('a loop answered entirely from the cache charges nothing but its report still counts the original cost', () => {
+    // The release gate re-run on an unchanged evals tree restores the eval cache: every run is reused, the suite total is
+    // $0, and the report sums what the runs originally measured. That is the same loop, not a foreign one.
+    const cached = (arm, cost) => ({ ...record(arm, 0), cached: true, reusedCostUsd: cost });
+    const { results, report } = loopOne(resultFile({ totalCostUsd: 0, records: [cached('with-skill', 10), cached('with-skill', 8), cached('baseline', 4), cached('baseline', 1.5)] }));
+    expect(report.totalCostUsd).toBe(18);
+    expect(remaining(results, { cap: 40, report, model: MODEL, runtime: 'claude' })).toMatchObject({ spent: 0, remaining: 40 });
+    // the guard still refuses a report that claims more than the suite charged plus what the cache carried over
+    expect(() => remaining(results, { cap: 40, report: { recordCount: 2, totalCostUsd: 99 }, model: MODEL, runtime: 'claude' })).toThrow(/not the same loop/);
+  });
+
   test('several result files of the loop are summed', () => {
     const { dir, results, report } = loopOne(resultFile({ totalCostUsd: 10, records: [record('with-skill', 6), record('baseline', 4)] }));
     fs.writeFileSync(path.join(dir, 'evals', 'results', 'two.json'), JSON.stringify(resultFile({ totalCostUsd: 7, records: [record('with-skill', 5), record('baseline', 2)] })));

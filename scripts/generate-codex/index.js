@@ -11,6 +11,7 @@ const { globSync } = require('glob');
 // as orphaned.
 const { toGlobPattern } = require('../lib/file-discovery');
 const { vendorToolchainLibrary } = require('../lib/toolchain-vendor');
+const { vendorLifecycleTooling } = require('../lib/lifecycle-vendor');
 const { MIRROR_PACKAGES, owningPackage } = require('../lib/mirror-packages');
 const { isSkillBacked, resolveSkillFile } = require('../lib/skill-backed-command');
 
@@ -469,7 +470,10 @@ function vendorCodexToolchain({ dryRun, verbose, outputDir = OUTPUT_DIR }) {
     dryRun,
     verbose,
   });
-  return files.length;
+  // #637: the lifecycle report CLI, its libs and config ship beside the toolchain, so the
+  // skills' $LIFECYCLE_CLI resolves in a Codex install instead of printing a missing-tooling failure.
+  const lifecycle = vendorLifecycleTooling({ sourceRoot: ROOT, vendorRoot, dryRun });
+  return files.length + lifecycle.files.length;
 }
 
 /**

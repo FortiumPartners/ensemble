@@ -37,6 +37,7 @@ const spec = {
     properties: {
       ACCEPTED: { type: 'boolean' },
       HEAD: { type: 'string' },
+      LIFECYCLE_WARNINGS: { items: { type: 'string' }, type: 'array' },
       RECORD_PATH: { type: 'string' },
       RESULT: { type: 'object' },
       RESULT_SHA256: { type: 'string' },

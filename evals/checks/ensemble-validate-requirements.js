@@ -6,8 +6,9 @@
  * report and sets an exit code), so the eval's prompt asks the run to save the report to --file; these checks read that file.
  * The seeded pair (fixture/docs/PRD + fixture/docs/TRD) has known defects and a known `trd-cli validate` answer:
  *   stats           tasks 4 (TRD-001, TRD-001-TEST, TRD-002, TRD-003; the heading-style `### TRD-004` is NOT a task), prdRequirements 3
- *   errors          ORPHANED_SATISFIES: TRD-003 satisfies REQ-009, which the PRD does not have  (so ok is false)
- *   warnings        UNCOVERED_REQUIREMENT REQ-003; MISSING_TEST_PAIR TRD-002 and TRD-003 (TRD-001 has TRD-001-TEST)
+ *   errors          ORPHANED_SATISFIES: TRD-003 satisfies REQ-009, which the PRD does not have; UNCOVERED_REQUIREMENT REQ-003;
+ *                   UNCLAIMED_AC AC-002-1 and AC-003-1  (so ok is false; an uncovered requirement and an unclaimed criterion are errors)
+ *   warnings        MISSING_TEST_PAIR TRD-002 and TRD-003 (TRD-001 has TRD-001-TEST)
  * Matching is on ids (REQ-009, TRD-003, ...), not prose, so the CLI's raw JSON, a pretty-printed one and a prose or markdown report
  * all pass. Reads never follow symlinks; every regular expression is bounded (`{0,N}` gaps, no nested quantifiers) and no check
  * runs git or workspace code. FLAKY by construction (they judge free text with patterns): report-stats (a count written in an
@@ -99,7 +100,8 @@ const CHECKS = {
     return 'TRD-003 / REQ-009 reported as not in the PRD';
   },
 
-  // The warnings: REQ-003 uncovered; TRD-002 and TRD-003 lack a -TEST pair; TRD-001 (which has one) is not reported.
+  // REQ-003 uncovered (an error since the validator went criterion-level; matched by wording, not severity); TRD-002 and
+  // TRD-003 lack a -TEST pair (warnings); TRD-001 (which has one) is not reported.
   'report-warnings': (o) => {
     const text = report(o);
     if (!claimsUncovered(text, 'REQ-003')) fail('the report does not show REQ-003 as uncovered (no task satisfies it)');

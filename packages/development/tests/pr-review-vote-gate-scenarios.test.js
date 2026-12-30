@@ -39,7 +39,8 @@ const vm = require('vm');
 const { tallyVotes, majorityOf, EXPECTED_VERIFIERS } = require('../lib/pr-review-votes');
 
 const VOTES_PATH = path.join(__dirname, '..', 'lib', 'pr-review-votes.js');
-const HARNESS_PATH = path.join(__dirname, 'pr-review-cycle-mutation.test.js');
+// The mutation harness was split into pr-review-cycle-mutation-N.test.js files (issue #650); read them as one text.
+const HARNESS_TEXT = fs.readdirSync(__dirname).filter(name => /^pr-review-cycle-mutation-\d+\.test\.js$/.test(name)).sort().map(name => fs.readFileSync(path.join(__dirname, name), 'utf8')).join('\n');
 const VOTES_SOURCE = fs.readFileSync(VOTES_PATH, 'utf8');
 
 const vote = (verifier, verdict) => ({ verifier, verdict });
@@ -184,7 +185,7 @@ describe('Scenario AC-025-2: the vote gate is proven in both directions, includi
 });
 
 describe('Inventory: TRD-021 still carries both source-level guards for this gate', () => {
-  const HARNESS = fs.readFileSync(HARNESS_PATH, 'utf8');
+  const HARNESS = HARNESS_TEXT;
 
   test('the mutation harness names a guard for the verification vote threshold', () => {
     expect(HARNESS).toMatch(/describe\('Guard \d+[a-z/\d]*: verification vote threshold/);

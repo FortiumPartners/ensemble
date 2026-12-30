@@ -79,7 +79,7 @@ import { TransformResult } from '../types';
 const LIB_DIR = 'packages/development/lib';
 
 /** Entry-point .js modules, relative to LIB_DIR — seeds for require-closure walking. */
-const ENTRY_FILES = ['trd-cli.js', 'trd-graph-cli.js', 'prd-cli.js', 'pr-review-cli.js', 'pr-review-prepare-cli.js', 'pr-review-beads-cli.js', 'pr-review-clear-cli.js', 'pr-review-carry-hash-cli.js', 'review-run-cli.js', 'local-ci-cli.js', 'issue-run-index-cli.js', 'run-index-cli.js', 'toolchain-cli.js', 'review-eval-guard.js', 'ensemble-cli.js'];
+const ENTRY_FILES = ['trd-cli.js', 'trd-graph-cli.js', 'prd-cli.js', 'pr-review-cli.js', 'pr-review-prepare-cli.js', 'pr-review-beads-cli.js', 'pr-review-clear-cli.js', 'pr-review-carry-hash-cli.js', 'review-run-cli.js', 'local-ci-cli.js', 'issue-run-index-cli.js', 'run-index-cli.js', 'toolchain-cli.js', 'review-eval-guard.js', 'ensemble-cli.js', 'lifecycle-report-cli.js'];
 
 /**
  * Data directory (relative to sourceRoot) the vendored toolchain modules read at runtime via
@@ -111,6 +111,13 @@ const SCRIPT_FILES: Array<{ src: string; dest: string }> = [
   {
     src: 'packages/development/skills/ensemble-configure-team/references/team-configuration.yaml',
     dest: 'vendor/skills/ensemble-configure-team/references/team-configuration.yaml',
+  },
+  // lifecycle-report.js and lifecycle-usage-sources.js read `../config/lifecycle-report.json`
+  // (phase definitions and the default price list) from their own directory, so the vendored
+  // copy needs it at `vendor/config/` beside `vendor/lib/`.
+  {
+    src: 'packages/development/config/lifecycle-report.json',
+    dest: 'vendor/config/lifecycle-report.json',
   },
   // `implement pr` renders its pull-request body from this file, read beside `verbs/` at run time.
   {

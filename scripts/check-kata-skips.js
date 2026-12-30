@@ -12,7 +12,10 @@
  *   3. no test belonging to a guarded kata suite passed, and no guarded suite ran (AC-016-3),
  *      by comparing the guard's ledger (KATA_SKIP_LEDGER) with jest's per-test results.
  *
- * Usage: node scripts/check-kata-skips.js [jest args...]   (default: packages/development/tests)
+ * Usage: node scripts/check-kata-skips.js [jest args...]
+ *   Default: only the test files that route through the guard (`guardKata`), not the whole suite.
+ *   The full suite already runs in `test (22)` / `test (24)`; this leg only has to prove the
+ *   kata-dependent checks skip honestly, so re-running every other test would repeat that work.
  */
 
 const fs = require('fs');
@@ -21,6 +24,10 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
+const TEST_DIR = path.join(REPO_ROOT, 'packages', 'development', 'tests');
+// The audit and the guard-coverage test stage both PATH legs in child jest runs of their own
+// (the audit re-runs every kata test), so they are covered by `test (22)` / `test (24)`.
+const OWN_CHILD_RUNNERS = new Set(['kata-skip-audit.test.js', 'kata-skip-coverage.test.js']);
 const SKIP_REASON = 'tool absent';
 
 function hasKata(dir) {
@@ -50,6 +57,19 @@ function pathWithoutKata(pathValue, mirrorRoot) {
     }
     return mirror;
   }).join(path.delimiter);
+}
+
+/**
+ * Test files (repo-relative) that route kata-dependent checks through `guardKata`.
+ * @param {string} [dir] directory to scan; defaults to the development package's tests
+ * @returns {string[]} sorted, so a run is reproducible
+ */
+function guardedTestFiles(dir = TEST_DIR) {
+  return fs.readdirSync(dir)
+    .filter((f) => f.endsWith('.test.js') && !OWN_CHILD_RUNNERS.has(f))
+    .filter((f) => /\bguardKata\s*\(/.test(fs.readFileSync(path.join(dir, f), 'utf8')))
+    .map((f) => path.relative(REPO_ROOT, path.join(dir, f)))
+    .sort();
 }
 
 /**
@@ -83,7 +103,11 @@ function main() {
   const out = path.join(scratch, `jest-${process.pid}.json`);
   fs.rmSync(ledger, { force: true });
   const args = process.argv.slice(2);
-  const jestArgs = args.length ? args : ['packages/development/tests'];
+  const jestArgs = args.length ? args : ['--runTestsByPath', ...guardedTestFiles()];
+  if (!args.length && jestArgs.length === 1) {
+    console.error('FAIL no test file uses guardKata, so nothing would be checked');
+    process.exit(1);
+  }
   const env = { ...process.env, PATH: pathWithoutKata(process.env.PATH, path.join(scratch, `mirror-${process.pid}`)), KATA_SKIP_LEDGER: ledger };
   const res = spawnSync(process.execPath, [require.resolve('jest/bin/jest'), '--ci', '--json', `--outputFile=${out}`, ...jestArgs], {
     cwd: REPO_ROOT, env, stdio: ['ignore', 'inherit', 'inherit'], maxBuffer: 64 * 1024 * 1024,
@@ -111,4 +135,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { evaluate, pathWithoutKata };
+module.exports = { evaluate, pathWithoutKata, guardedTestFiles };

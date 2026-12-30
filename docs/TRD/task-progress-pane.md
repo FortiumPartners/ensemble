@@ -1595,7 +1595,7 @@ TPP-S1-PKG-001 (Shared package structure)
 
 ### C. Related Documents
 
-- [PRD: Task Progress Pane v1.1.0](../PRD/task-progress-pane.md)
+- [PRD: Task Progress Pane v1.1.0](../PRD/completed/task-progress-pane.md)
 - [Pane Viewer Implementation](../../packages/pane-viewer/IMPLEMENTATION.md)
 - [Pane Viewer Configuration](../../packages/pane-viewer/docs/CONFIGURATION.md)
 

@@ -16,6 +16,7 @@
  * result file, because the file is exactly what is being checked.
  */
 
+const path = require('path');
 const { isClosed, readIssues } = require('./tracker');
 const { isResult, refused } = require('./result');
 const { currentBranch, git, gitProbe, remoteDefaultBranch } = require('./git');
@@ -133,6 +134,70 @@ function prProsePrecondition(call, result, brief) {
   return null;
 }
 
+
+/** Evidence is code the reviewer read: the planning documents are what is being checked against, not proof. */
+const PLANNING_PATH_RE = /^docs\/(TRD|PRD)\//i;
+
+/**
+ * A criterion review must answer every criterion it was given, each once, and every `covered`
+ * row must point at a real line of a real file at the live HEAD. Whether the code does what the
+ * criterion says is the reviewer's judgement; that the answer is complete, and that its evidence
+ * exists, is checked here and never taken on trust (Constitution Rule 6).
+ */
+function criteriaReviewPrecondition(call, result, brief) {
+  const dispatched = brief.criteria.map(c => c.ac);
+  const reported = result.rows.map(r => r.ac);
+  const missing = dispatched.filter(id => !reported.includes(id));
+  const unknown = [...new Set(reported.filter(id => !dispatched.includes(id)))];
+  const repeated = [...new Set(reported.filter((id, i) => reported.indexOf(id) !== i))];
+  if (missing.length > 0 || unknown.length > 0 || repeated.length > 0) {
+    const parts = [
+      missing.length > 0 ? `missing ${missing.join(', ')}` : '',
+      unknown.length > 0 ? `unknown ${unknown.join(', ')}` : '',
+      repeated.length > 0 ? `repeated ${repeated.join(', ')}` : '',
+    ].filter(Boolean);
+    return refused(
+      'BINDING_MISMATCH',
+      `criteria-review result must hold exactly one row per dispatched criterion (${parts.join('; ')})`,
+      { dispatched, missing, repeated, unknown }
+    );
+  }
+
+  for (const row of result.rows) {
+    if (row.note.startsWith(FILL)) {
+      return refused('TEMPLATE_UNFILLED', `${row.ac} still has the template's placeholder note: answer it`, { ac: row.ac });
+    }
+    if (row.status === 'covered' && row.evidence.length === 0) {
+      return refused('EVIDENCE_MISSING', `${row.ac} is marked covered with no evidence: name the file and line that satisfy it`, { ac: row.ac });
+    }
+    for (const { file, line } of row.evidence) {
+      const bad = checkEvidence(call, file, line);
+      if (bad) return refused('EVIDENCE_INVALID', `${row.ac} evidence ${file}:${line}: ${bad}`, { ac: row.ac, file, line });
+    }
+  }
+  return null;
+}
+
+/** @returns {string|null} why the evidence does not stand, or null when it does */
+function checkEvidence(call, rawFile, line) {
+  const file = rawFile.includes('\\') ? rawFile : path.posix.normalize(rawFile);
+  if (file.startsWith('/') || file.split('/').includes('..') || file.includes('\\')) {
+    return 'the path is outside the repository';
+  }
+  // `./docs/TRD/x.md` names the same blob as `docs/TRD/x.md`, so test the path git will resolve.
+  if (PLANNING_PATH_RE.test(path.posix.normalize(file))) return 'a planning document is not evidence; cite the code or test';
+  const shown = gitProbe(call, ['show', `HEAD:${file}`]);
+  if (isResult(shown)) return shown.message || 'git could not be read';
+  if (shown.exit !== 0) return 'the file does not exist at HEAD';
+  // `git show HEAD:<dir>` exits 0 and prints a tree listing, so a directory would pass as evidence.
+  const kind = gitProbe(call, ['cat-file', '-t', `HEAD:${file}`]);
+  if (isResult(kind)) return kind.message || 'git could not be read';
+  if (kind.exit !== 0 || kind.stdout.trim() !== 'blob') return 'the path is not a file at HEAD; cite a file';
+  const lines = shown.stdout.split('\n').length - (shown.stdout.endsWith('\n') ? 1 : 0);
+  if (line > lines) return `line ${line} is past the end of the file (${lines} lines)`;
+  return null;
+}
+
 /** What a template field the agent must replace starts with, so an unfilled one is easy to see and never passes for real. */
 const FILL = 'FILL: ';
 
@@ -208,6 +273,76 @@ const ROLES = Object.freeze({
         summary: TEXT,
       },
       ['beads', 'status', 'summary']
+    ),
+  },
+  'criteria-review': {
+    briefSchema: schema(
+      'criteria-review',
+      {
+        base: SHA,
+        criteria: {
+          items: {
+            additionalProperties: false,
+            properties: {
+              ac: { minLength: 1, type: 'string' },
+              priority: { enum: ['Must', 'Should'], type: 'string' },
+              req: { minLength: 1, type: 'string' },
+              reqTitle: { type: 'string' },
+              text: TEXT,
+            },
+            required: ['ac', 'priority', 'req', 'reqTitle', 'text'],
+            type: 'object',
+          },
+          minItems: 1,
+          type: 'array',
+        },
+        instructions: TEXT,
+        prd: { minLength: 1, type: 'string' },
+      },
+      ['base', 'criteria', 'instructions', 'prd']
+    ),
+    deadlineSeconds: 1800,
+    description: 'judge, per acceptance criterion, whether the branch satisfies it, with file and line evidence',
+    precondition: criteriaReviewPrecondition,
+    resultTemplate: brief => ({
+      head: brief.head,
+      role: brief.role,
+      rows: brief.criteria.map(c => ({
+        ac: c.ac,
+        evidence: [],
+        note: `${FILL}why ${c.ac} is covered, not covered or not verifiable`,
+        status: 'not-verifiable',
+      })),
+      step: brief.step,
+    }),
+    resultSchema: schema(
+      'criteria-review',
+      {
+        rows: {
+          items: {
+            additionalProperties: false,
+            properties: {
+              ac: { minLength: 1, type: 'string' },
+              evidence: {
+                items: {
+                  additionalProperties: false,
+                  properties: { file: { minLength: 1, type: 'string' }, line: { minimum: 1, type: 'integer' } },
+                  required: ['file', 'line'],
+                  type: 'object',
+                },
+                type: 'array',
+              },
+              note: TEXT,
+              status: { enum: ['covered', 'not-covered', 'not-verifiable'], type: 'string' },
+            },
+            required: ['ac', 'evidence', 'note', 'status'],
+            type: 'object',
+          },
+          minItems: 1,
+          type: 'array',
+        },
+      },
+      ['rows']
     ),
   },
   'pr-prose': {

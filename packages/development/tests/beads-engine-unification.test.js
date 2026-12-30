@@ -137,7 +137,8 @@ describe('bead context contract is mandatory before any dispatch', () => {
   test('implement-bead reads context after claim and before dispatching the orchestrator, and passes bead_context', () => {
     const acts = actionsOf('commands/implement-bead.yaml');
     const claim = acts.findIndex((a) => a.includes('tracker.set-status') && a.includes('status=in_progress'));
-    const ctx = acts.findIndex((a) => a.includes(CMD));
+    // The context read is the action that records `blocked:missing-references`; the earlier plan gate (issue #642) also names the command, before the claim.
+    const ctx = acts.findIndex((a) => a.includes(CMD) && a.includes('blocked:missing-references'));
     const dispatch = acts.findIndex((a) => a.startsWith('Dispatch Task('));
     const gate = acts.findIndex((a, i) => i > dispatch && a.includes('run workflow.status'));
     expect(claim).toBeGreaterThan(-1);

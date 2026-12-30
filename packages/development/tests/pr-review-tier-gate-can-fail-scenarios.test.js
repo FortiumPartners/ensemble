@@ -57,7 +57,8 @@ const { evaluateApprovals } = require('../lib/pr-review-approvals');
 const { evaluateGate, BLOCKER_CODES } = require('../lib/pr-review-gate');
 
 const LIB_DIR = path.join(__dirname, '..', 'lib');
-const HARNESS_PATH = path.join(__dirname, 'pr-review-cycle-mutation.test.js');
+// The mutation harness was split into pr-review-cycle-mutation-N.test.js files (issue #650); read them as one text.
+const HARNESS_TEXT = fs.readdirSync(__dirname).filter(name => /^pr-review-cycle-mutation-\d+\.test\.js$/.test(name)).sort().map(name => fs.readFileSync(path.join(__dirname, name), 'utf8')).join('\n');
 
 const HEAD = 'a'.repeat(40);
 const HEAD_TREE = 'b'.repeat(40);
@@ -563,7 +564,7 @@ describe('No proof in this file can be vacuous', () => {
 // ---------------------------------------------------------------------------
 
 describe('Inventory: TRD-028 still carries a source-level guard for each of these gates', () => {
-  const HARNESS = fs.readFileSync(HARNESS_PATH, 'utf8');
+  const HARNESS = HARNESS_TEXT;
 
   test('the harness names a guard for the tier floor, the approval binding and the merge gate', () => {
     expect(HARNESS).toMatch(/describe\('Guard \d+[a-z/\d]*: sensitive-path tier floor/);

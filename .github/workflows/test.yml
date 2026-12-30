@@ -3,7 +3,7 @@ name: Test Plugins
 on:
   pull_request:
   push:
-    branches: [main, dev, live]
+    branches: [main, dev]
 
 concurrency:
   group: test-${{ github.ref }}
@@ -14,6 +14,11 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    # Opt in to test tiers (issue #665, docs/ci-test-tiers.md). The step commands stay exactly as they were, because
+    # the local CI gate matches them verbatim. Jest reads this and decides fast or full from the event and the changed
+    # files; push events and anything undecidable run the full suite. release-gate and release do not set it.
+    env:
+      ENSEMBLE_CI_TIERING: '1'
     strategy:
       matrix:
         node-version: [22, 24]

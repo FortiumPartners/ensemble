@@ -1342,7 +1342,7 @@ function validatePlugin(pluginDir) {
   // Validate plugin.json against schema
   try {
     execSync(
-      `npx ajv validate -c ajv-formats -s schemas/plugin-schema.json -d "${pluginJsonPath}"`,
+      `node scripts/validate-json-schema.js schemas/plugin-schema.json "${pluginJsonPath}"`,
       { cwd: path.join(__dirname, '..'), stdio: 'inherit' }
     );
   } catch (error) {
@@ -1391,7 +1391,7 @@ function main() {
   // Validate marketplace.json
   console.log('Validating marketplace.json...');
   try {
-    execSync('npx ajv validate -c ajv-formats -s schemas/marketplace-schema.json -d marketplace.json', {
+    execSync('node scripts/validate-json-schema.js schemas/marketplace-schema.json marketplace.json', {
       cwd: path.join(__dirname, '..'),
       stdio: 'inherit'
     });

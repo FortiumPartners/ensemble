@@ -144,9 +144,9 @@ describe('adopting the current report as the first baseline', () => {
     expect(index('Decide whether the current report is adopted as the first baseline')).toBeLessThan(index('Precheck fixed release eval set'));
   });
 
-  test('the gate passes the evals tree it applies to', () => {
+  test('the gate does not carry the one-shot adoption input after the first gated release', () => {
     const gate = yaml.load(fs.readFileSync(path.join(path.dirname(file), 'release-gate.yml'), 'utf8'));
-    expect(gate.jobs['release-spend'].with.adopt_current_as_baseline_for_evals_tree).toMatch(/^[0-9a-f]{40}$/);
+    expect(gate.jobs['release-spend'].with.adopt_current_as_baseline_for_evals_tree).toBeUndefined();
     expect(workflow.on.workflow_call.inputs.adopt_current_as_baseline_for_evals_tree.default).toBe('');
   });
 });

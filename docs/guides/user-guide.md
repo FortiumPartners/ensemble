@@ -331,7 +331,7 @@ To find overlapping work across TRDs before merging them, run `/ensemble:trd-dep
 /ensemble:fix-issue --issue 34
 ```
 
-`/ensemble:issue fix <text>` forwards its text to `/ensemble:fix-issue`, so both forms are equivalent. `/ensemble:fix-issue` runs four phases: Entry Point Resolution, Analysis and Planning (codebase analysis plus a virtual product-manager, tech-lead, architect and QA team), Execution, and Validation and Delivery. Expected outcome: a branch named `fix/issue-<num>-<slug>`, the fix, a test run with up to two auto-fix attempts, a local review and one batched fix pass, then a PR created with `gh`, followed by evaluation of the remote review before success is reported.
+`/ensemble:issue fix <text>` forwards its text to `/ensemble:fix-issue`, so both forms are equivalent. `/ensemble:fix-issue` runs four phases: Entry Point Resolution, Analysis and Planning (codebase analysis plus a virtual product-manager, tech-lead, architect and QA team), Execution, and Validation and Delivery. Expected outcome: a branch named `fix/issue-<num>-<slug>`, the fix, a test run with up to two auto-fix attempts, a local review and one batched fix pass, then a PR created with `gh`, followed by evaluation of the remote review before success is reported. With `--issue`, the PR body carries the line `Fixes #<n>`.
 
 | Flag | Effect |
 | --- | --- |
@@ -340,7 +340,7 @@ To find overlapping work across TRDs before merging them, run `/ensemble:trd-dep
 | `--skip-tests` | Skip test validation (not recommended) |
 | `--draft-pr` | Create a draft PR |
 | `--interactive` | Enable detailed interviews (at most five questions) |
-| `--foreman` | Non-interactive; always commit and open the PR |
+| `--foreman` | Non-interactive; always commit and open the PR, then complete the run once the PR exists (no remote-review wait: a separate reviewer owns review and merge). It never waits on a person: a missing PR URL is recovered by a branch lookup and one creation retry (else the run is parked as a failure the next invocation retries), and an existing branch is reused when it is the issue's own, else a numeric suffix names a free one |
 | `--status` | Report the active run's stage and outcome |
 | `--abandon` | Abandon the active run after confirmation |
 
@@ -474,6 +474,8 @@ For the review-gate workflow used by fix-issue and implementation, see [pr-revie
 | `--dry-run` | Documented as a simulation, but marked in the YAML as a future enhancement |
 
 Phases: Release Initialization, Quality Gates (security scan, DoD validation, unit, integration, smoke and end-to-end tests), Staging Deployment, Production Deployment, Release Completion, and Rollback on failure.
+
+Release Completion ends by closing the GitHub issues the release fixed: each issue that is still open and named by a `Fixes`, `Closes` or `Resolves #N` line in the body of a PR merged since the previous release is closed with the comment "Released in <version>: fixed by PR #<P>". A failed, rolled-back, `--draft` or `--dry-run` release closes none, and a PR that is not in the release never closes an issue.
 
 ### Stack detection: `detect-stack`
 

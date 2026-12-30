@@ -12,7 +12,7 @@
  *   3. the `full/lib` mirror validator names an engine entry file whose mirror is absent;
  *   4. the pi vendor tree carries `vendor/lib/ensemble-cli.js` and the engine subtree
  *      byte-for-byte, so a fresh `npm run generate:pi` leaves the tree clean;
- *   5. the `tool-path-resolution` cheat sheet gives `ENSEMBLE_CLI` the same four tiers as
+ *   5. the `tool-path-resolution` cheat sheet gives `ENSEMBLE_CLI` the same tiers as
  *      `TRD_CLI` and still states the HALT rule for an unresolvable CLI.
  *
  * Scratch directories live under the repository, never `os.tmpdir()` (AGENTS.md).
@@ -338,7 +338,7 @@ describe('the engine is vendored for pi', () => {
 });
 
 describe('an unresolvable ENSEMBLE_CLI halts', () => {
-  test('the cheat sheet gives ENSEMBLE_CLI the same four tiers as TRD_CLI and states the HALT rule', () => {
+  test('the cheat sheet gives ENSEMBLE_CLI the same tiers as TRD_CLI and states the HALT rule', () => {
     const text = fs.readFileSync(SKILL_MD, 'utf8');
 
     const row = text
@@ -349,7 +349,7 @@ describe('an unresolvable ENSEMBLE_CLI halts', () => {
     expect(row).toContain('`vendor/lib/ensemble-cli.js`');
 
     expect(text).toMatch(
-      /If none of the four tiers resolve[\s\S]*?prints its own error message and HALTs\/exits/
+      /If none of the six tiers resolve[\s\S]*?prints its own error message and HALTs\/exits/
     );
   });
 

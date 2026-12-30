@@ -505,7 +505,9 @@ describe('traceability', () => {
     expect(envelope.error.message).toContain('/ensemble:validate-requirements');
   });
 
-  test('warnings alone continue and are reported', () => {
+  // A requirement no task claims used to be a warning that the run printed and continued past;
+  // the audit of missed requirements found that is exactly how work got skipped. It halts now.
+  test('a requirement no task claims halts the run, and names the requirement', () => {
     const fx = trdRepo({
       files: {
         'docs/PRD/widget.md': fs.readFileSync(path.join(FIXTURES, 'valid-prd.md'), 'utf8'),
@@ -514,9 +516,10 @@ describe('traceability', () => {
     });
     const { envelope, exitCode } = run(fx, []);
 
-    expect(exitCode).toBe(0);
-    expect(envelope.data.VALIDATION.errors).toEqual([]);
-    expect(envelope.data.VALIDATION.warnings.join('\n')).toContain('REQ-001');
+    expect(exitCode).toBe(1);
+    expect(envelope.status).toBe('REFUSED');
+    expect(envelope.error.code).toBe('TRD_VALIDATION_FAILED');
+    expect(envelope.error.message).toContain('REQ-001');
   });
 });
 

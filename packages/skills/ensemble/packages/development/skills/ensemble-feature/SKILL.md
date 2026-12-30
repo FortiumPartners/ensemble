@@ -1,7 +1,6 @@
 ---
 name: ensemble-feature
 description: "Dispatch to the feature-lifecycle workflow by keyword (new, resume, status, abandon)"
-disable-model-invocation: true
 metadata:
   version: "1.0.0"
   category: implementation

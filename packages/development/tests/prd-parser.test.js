@@ -104,6 +104,49 @@ describe('extractPrdContext', () => {
     expect(ctx.acs['AC-99-1'].then).toBe('it should happen');
   });
 
+  // Real bead text read "Then a `<stem>-spec", cut off at the ".yaml" of the file name, so the
+  // builder was handed half a criterion. The clause runs to the end of the criterion.
+  test('a Then clause containing a period (file name, version, sentence) is kept whole', () => {
+    const prd = `
+# REQ-7 — Spec files
+
+**AC-7-1:** Given a feature, When the generator runs, Then a \`<stem>-spec.yaml\` file exists next to the source, and version 1.2 of the schema is used. Nothing else is written.
+`;
+    const ac = extractPrdContext(prd).acs['AC-7-1'];
+    expect(ac.then).toBe(
+      'a `<stem>-spec.yaml` file exists next to the source, and version 1.2 of the schema is used. Nothing else is written'
+    );
+    expect(ac.when).toBe('the generator runs');
+    expect(ac.given).toBe('a feature');
+  });
+
+  test('a Given clause containing a comma is not cut at it', () => {
+    const prd = `
+# REQ-8 — Reports
+
+**AC-8-1:** Given a pair completed through two runs, one resumed, When the report is generated, Then every run is listed.
+`;
+    const ac = extractPrdContext(prd).acs['AC-8-1'];
+    expect(ac.given).toBe('a pair completed through two runs, one resumed');
+    expect(ac.when).toBe('the report is generated');
+    expect(ac.then).toBe('every run is listed');
+  });
+
+  test('sub-heading words are not glued onto the requirement text', () => {
+    const prd = `
+# REQ-9 — Identification of the pair
+
+The report names the PRD and the TRD it covers.
+
+#### Placement and naming
+
+**AC-9-1:** Given a pair, When the report is generated, Then it names both files.
+`;
+    const req = extractPrdContext(prd).requirements['REQ-9'];
+    expect(req.text).toContain('names the PRD and the TRD');
+    expect(req.text).not.toMatch(/Placement and naming/);
+  });
+
   test('requirement and ac ids are normalized to uppercase', () => {
     const ctx = extractPrdContext(MINIMAL_PRD);
     // IDs are stored uppercase regardless of input case

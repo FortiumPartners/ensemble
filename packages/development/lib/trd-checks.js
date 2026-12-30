@@ -122,8 +122,29 @@ function traceabilityFindings(parsed, prdContext) {
   const uncoveredRequirements = [];
   const invalidAcRefs = [];
   const missingTestPairs = [];
+  const unclaimedAcs = [];
+  const untestedAcs = [];
+  const manualAcs = [];
 
   if (hasPrd) {
+    // Per-criterion coverage. Requirement coverage below is not enough on its own: a requirement
+    // counts as covered as soon as ONE task names it, so a criterion of that requirement that no
+    // task claims used to pass without a word, and then never reached a bead, a builder or the
+    // completion check.
+    for (const acId of Object.keys(acs)) {
+      const claimers = tasks.filter((t) => (t.validatesAcs || []).includes(acId));
+      const manual = [];
+      for (const t of tasks) {
+        for (const m of t.manualAcs || []) if (m.ac === acId) manual.push({ ac: acId, task: t.id, reason: m.reason });
+      }
+      manualAcs.push(...manual);
+      if (claimers.length === 0 && manual.length === 0) {
+        unclaimedAcs.push(acId);
+      } else if (manual.length === 0 && !claimers.some((t) => t.isTest)) {
+        untestedAcs.push({ ac: acId, tasks: claimers.map((t) => t.id) });
+      }
+    }
+
     const covered = new Set();
     for (const t of tasks) {
       for (const r of t.satisfies) {
@@ -153,17 +174,25 @@ function traceabilityFindings(parsed, prdContext) {
     uncoveredRequirements,
     invalidAcRefs,
     missingTestPairs,
+    unclaimedAcs,
+    untestedAcs,
+    manualAcs,
   };
 }
+
+/** A manual declaration must say why a machine cannot prove the criterion. */
+const MIN_MANUAL_REASON_LENGTH = 8;
 
 /**
  * Structural + traceability validation.
  *
  * @param {object} parsed     parseTRD() output
  * @param {object} [prdContext] extractPrdContext() output (optional)
- * @returns {{ok:boolean, errors:Array, warnings:Array, passed:string[], skipped:string[], stats:object}}
+ * @param {{prdReference?: string, prdPath?: string|null}} [opts] the PRD the TRD names and where it
+ *   was found; a named PRD that yields no context is an error rather than a skipped check
+ * @returns {{ok:boolean, errors:Array, warnings:Array, passed:string[], skipped:string[], manualAcs:Array, stats:object}}
  */
-function validateTrd(parsed, prdContext) {
+function validateTrd(parsed, prdContext, opts) {
   const errors = [];
   const warnings = [];
   const passed = [];
@@ -245,7 +274,7 @@ function validateTrd(parsed, prdContext) {
 
   before = count();
   for (const id of trace.uncoveredRequirements) {
-    warn('UNCOVERED_REQUIREMENT', `No TRD task satisfies ${id}`, { req: id });
+    err('UNCOVERED_REQUIREMENT', `No TRD task satisfies ${id}`, { req: id });
   }
   if (trace.prdAvailable) tally('requirement_coverage', before); else skipped.push('requirement_coverage');
 
@@ -254,6 +283,47 @@ function validateTrd(parsed, prdContext) {
     warn('INVALID_AC_REFERENCE', `Task ${a.task} validates ${a.ac}, which is not in the PRD`, a);
   }
   if (trace.prdAvailable) tally('ac_references', before); else skipped.push('ac_references');
+
+  // Per-criterion coverage. These are errors, not warnings: a criterion no task claims is never
+  // built, never given to a builder and never checked, and that is the failure this exists for.
+  before = count();
+  for (const ac of trace.unclaimedAcs) {
+    err(
+      'UNCLAIMED_AC',
+      `${ac} is in the PRD but no task claims it. Add "Validates PRD ACs: ${ac}" to the task that proves it, or declare it with "Manually verified PRD ACs: ${ac} - <why no test can prove it>"`,
+      { ac }
+    );
+  }
+  for (const m of trace.manualAcs) {
+    if (String(m.reason || '').length < MIN_MANUAL_REASON_LENGTH) {
+      err(
+        'MANUAL_AC_NO_REASON',
+        `${m.ac} is declared manually verified on ${m.task} without a reason. Say why no automated test can prove it`,
+        { ac: m.ac, task: m.task }
+      );
+    }
+  }
+  if (trace.prdAvailable) tally('ac_coverage', before); else skipped.push('ac_coverage');
+
+  before = count();
+  for (const u of trace.untestedAcs) {
+    err(
+      'UNTESTED_AC',
+      `${u.ac} is claimed only by ${u.tasks.join(', ')}, and none of them is a test task. A -TEST task must list it under "Validates PRD ACs:"`,
+      u
+    );
+  }
+  if (trace.prdAvailable) tally('ac_test_coverage', before); else skipped.push('ac_test_coverage');
+
+  // A TRD that names a PRD this check could not read must not read as "nothing to check".
+  const prdReference = opts && opts.prdReference ? String(opts.prdReference) : '';
+  if (prdReference && !trace.prdAvailable) {
+    if (!opts.prdPath) {
+      err('PRD_UNRESOLVED', `The TRD names PRD '${prdReference}', which could not be found, so no requirement or acceptance criterion was checked`, { prd: prdReference });
+    } else {
+      err('PRD_UNPARSED', `PRD '${prdReference}' was read but no requirement headings ("### REQ-001: Title") were found in it, so no acceptance criterion was checked`, { prd: prdReference });
+    }
+  }
 
   before = count();
   for (const id of trace.missingTestPairs) {
@@ -267,6 +337,7 @@ function validateTrd(parsed, prdContext) {
     warnings,
     passed,
     skipped,
+    manualAcs: trace.manualAcs,
     stats: {
       tasks: tasks.length,
       implTasks: tasks.filter((t) => !t.isTest).length,

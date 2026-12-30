@@ -1,7 +1,5 @@
 ### Phase 2: Analysis & Planning
 
-Understand codebase context and create the fix plan
-
 #### Step 2.1: Codebase Analysis
 
 Identify affected files, related tests, framework, and scope (Grep, Glob, Read), optionally via tech-lead-orchestrator. Return a structured analysis with a scope estimate.

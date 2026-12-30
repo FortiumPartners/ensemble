@@ -510,6 +510,19 @@ function severityBullet(guide) {
  */
 const WRITE_ONCE_BULLET = '- Write the file ONCE, when you are completely finished, and never touch it again. The runner reads it when the dispatcher collects, which is done only after you have finished: a later version of the file counts only until the review of your results starts (until the verdict, for a verifier), and a rewrite after that is reported as changed after it was read and holds the review open until a person decides it. Put everything in the first file you write.';
 
+/** The most paths the lane's contract names one by one: past this the list is left to the rule beside it, so a very large change does not bloat the brief. */
+const LANE_REQUIRED_PATHS_LISTED = 40;
+
+/**
+ * The paths the security lane MUST list as read, rendered by the runner from the same set the gate demands (`laneRequiredPaths`), so
+ * that the lane is told which files they are instead of having to apply the test-and-documentation exception itself: on a change of
+ * only test or documentation paths the gate demands every one of them, and a lane that skipped them as optional was reported unavailable.
+ */
+function laneRequiredPathsBullet(paths) {
+  if (!Array.isArray(paths) || paths.length === 0 || paths.length > LANE_REQUIRED_PATHS_LISTED) return [];
+  return [`- The runner requires you to read and list exactly these ${paths.length} path${paths.length === 1 ? '' : 's'} in \`pathsReviewed\`: ${paths.map((path) => `\`${path}\``).join(', ')}. Any other changed path you may read, but it is not required.`];
+}
+
 /** The text a reviewer or the lane writes its result as. */
 function reviewerContract(agent, severityGuide) {
   return [
@@ -528,8 +541,9 @@ function reviewerContract(agent, severityGuide) {
     '}',
     '```',
     '',
+    ...(agent.role === 'security' ? laneRequiredPathsBullet(agent.paths) : []),
     ...(agent.role === 'security'
-      ? [`- \`pathsReviewed\` lists every repository-relative path you actually read. You must read and list every changed path EXCEPT test and documentation paths (${LANE_OPTIONAL_PATTERNS.map((pattern) => `\`${pattern}\``).join(', ')}) that are not among the sensitive paths named in your brief (they include the High areas): those you may skip, and a skipped path costs you nothing. A required path you did not read must not be listed: it is then reported as NOT reviewed and the security result is unavailable, which is the honest answer.`]
+      ? [`- \`pathsReviewed\` lists every repository-relative path you actually read. You must read and list every changed path EXCEPT test and documentation paths (${LANE_OPTIONAL_PATTERNS.map((pattern) => `\`${pattern}\``).join(', ')}) that are not among the sensitive paths named in your brief (they include the High areas): those you may skip, and a skipped path costs you nothing. The one exception: when EVERY changed path is a test or documentation path there is no code to read instead, so you must read and list all of them. A required path you did not read must not be listed: it is then reported as NOT reviewed and the security result is unavailable, which is the honest answer.`]
       : ['- `pathsReviewed` lists every repository-relative path of your slice that you actually read. A path you did not read must not be listed: it is then reported as NOT reviewed, which is the honest answer.']),
     '- No findings is `"findings": []`. Never invent a finding to fill the list.',
     '- Set `"uncertain": true` on a finding you cannot settle yourself; a person then decides it.',

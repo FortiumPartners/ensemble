@@ -5,7 +5,7 @@
 **Created**: 2025-12-12
 **Last Updated**: 2025-12-16
 **Author**: Tech Lead Orchestrator
-**PRD Reference**: [ensemble-rename.md](../PRD/ensemble-rename.md) v1.1.0
+**PRD Reference**: [ensemble-rename.md](../../PRD/completed/ensemble-rename.md) v1.1.0
 **Project**: ai-mesh-plugins → ensemble
 
 ---

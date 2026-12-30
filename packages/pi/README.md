@@ -181,6 +181,31 @@ Agents and copied skills written before the marker existed carry none, so the fi
 after this change rewrites every live one with it and can prune none of them; a stale one among
 them has to be deleted by hand, once.
 
+## Slash commands in Pi
+
+**Naming.** Claude Code spells an Ensemble command `/ensemble:<cmd>`. Pi names a prompt template
+after its file, and a colon in a file name does not survive a Windows checkout or tarball
+extraction, so the Pi spelling of `/ensemble:<cmd>` is `/ensemble-<cmd>` (for example
+`/ensemble:create-trd` is `/ensemble-create-trd`). Every Claude command is offered in Pi under that
+spelling, with the same arguments and workflow. This is the one naming difference. A test
+(`src/command-parity.ts`, checked against the YAML sources and the self-contained packages) fails
+when a command exists on one side and not the other.
+
+**Hidden commands.** Eight commands are reachable only through a dispatcher and are not meant to be
+typed: `ensemble-beads-build-wave`, `ensemble-check-binding-drift`, `ensemble-check-feature-drift`,
+`ensemble-discover-standards`, `ensemble-generate-feature-tests`,
+`ensemble-generate-reqnroll-bindings`, `ensemble-inject-standards` and `ensemble-reqnroll-tdd`.
+They are generated into `prompts/_hidden/`, which `pi.prompts` does not glob, so they stay out of
+the command list, as they do in Claude Code.
+
+**Skills.** Pi registers every loaded skill as `/skill:<name>`, which would put each skill in the
+command list next to (or instead of) the command that fronts it. The `ensemble-pi` extension
+(`src/extension/skill-command-filter.ts`, registered in `pi.extensions`) wraps Pi's autocomplete and
+drops those `skill:<name>` entries, using the generated `skill-commands.json`. Only the suggestion
+list is filtered: the skills stay loaded, so the agent still finds and loads them by name, and a
+typed `/skill:<name>` still runs. The filter does nothing on a Pi or OMP build without
+`addAutocompleteProvider`, and leaves the list unchanged if the manifest is missing or malformed.
+
 ## Usage
 
 **Standard (via monorepo root):**

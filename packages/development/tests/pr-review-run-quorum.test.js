@@ -27,6 +27,17 @@ const { realFs } = require('../lib/review-run-cli');
 const { redact } = require('../lib/pr-review-state');
 const { MIN_VERIFIER_MINUTES } = require('../lib/pr-review-sizing');
 
+/**
+ * The runner dates a dispatch with `deps.now()` and dates a result by its file's change time (ctime); a result whose
+ * ctime is earlier than its dispatch is another round's and is ignored. Linux stamps files from a coarse kernel clock
+ * that can trail `Date.now()` by several ms, so a result written right after a dispatch could be stamped BEFORE it,
+ * come back as stale, and `collect` then answered PENDING with no `agents` ("manifest.agents is not iterable", issue
+ * #573). The tests' clock therefore runs this much behind the real one: every file the test writes is then later than
+ * the dispatch it answers, whatever the file system's timestamp granularity. It stays far below the deadlines the
+ * tests move back (`expire`) and the hours `LATE()` moves forward, so neither is affected.
+ */
+const CLOCK_SKEW_MS = 250;
+
 const SCRATCH = path.join(os.homedir(), '.omp', 'pr-review-speedup', '3ezq', 'scratch');
 const HEAD = 'a'.repeat(40);
 const BASE = 'b'.repeat(40);
@@ -60,7 +71,7 @@ function harness({ policyJson, overrides = {} } = {}) {
   fs.writeFileSync(path.join(dir, 'baseline.json'), JSON.stringify({ ran: false, reason: 'no-test-files', command: null, exitCode: null, timedOut: false, selection: [] }));
   const h = { root, repoRoot, stateWrites: [] };
   h.deps = {
-    now: () => Date.now(),
+    now: () => Date.now() - CLOCK_SKEW_MS,
     redact,
     fs: realFs(),
     readPr: async () => ({ ok: true, headSha: HEAD, baseRefName: 'main', state: 'OPEN', body: GOOD_BODY, author: 'alice', isCrossRepository: false }),

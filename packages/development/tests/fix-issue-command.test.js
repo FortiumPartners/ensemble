@@ -351,4 +351,73 @@ describe('Fix-Issue Command', () => {
       expect(artifactAt).toBeLessThan(haltAt);
     });
   });
+
+  describe('foreman delivery: an unattended run ends at a PR or is retried, never left waiting on a person', () => {
+    // Remote Review Disposition has one paragraph per case of a missing PR URL: --foreman recovers it, an interactive run reports it.
+    const paragraphOf = (title, start) => descriptionOf(title).split('\n\n').find((p) => start.test(p));
+    const foremanNoUrl = () => paragraphOf('Remote Review Disposition', /^No PR URL under --foreman:/);
+    const interactiveNoUrl = () => paragraphOf('Remote Review Disposition', /^Interactive, no PR URL:/);
+
+    test('under --foreman a missing PR URL is looked up by branch, creation is retried once, and only then is the run parked as a failure', () => {
+      const rule = foremanNoUrl();
+      expect(rule).toBeDefined();
+      // lookup, then the single retry, then the failure park, then the halt: in that order
+      const order = [
+        /host\.change-request-view --arg id=<branch>/,
+        /retry host\.change-request-create once/,
+        /setStageOutcome kind failure/,
+        /\bHALT\b/,
+      ].map((re) => rule.search(re));
+      expect(order.every((at) => at > -1)).toBe(true);
+      expect([...order].sort((a, b) => a - b)).toEqual(order);
+      // a failure kind (Phase 1 retries it), never the approval_wait park whose REVIEW_ resume gate re-halts for want of a URL
+      expect(rule).not.toContain('approval_wait');
+      // the Foreman artifact is written before that halt
+      expect(rule.search(/write the Foreman artifact/)).toBeLessThan(rule.search(/\bHALT\b/));
+      // the lookup and the retry are capabilities the command declares
+      expect(commandYaml.metadata.capabilities.required).toEqual(
+        expect.arrayContaining(['host.change-request-view', 'host.change-request-create'])
+      );
+    });
+
+    test('an interactive run with no PR URL still stops at REVIEW_BLOCKED for a person, without the foreman recovery', () => {
+      const interactive = interactiveNoUrl();
+      expect(interactive).toBeDefined();
+      expect(interactive).toContain('REVIEW_STATUS is REVIEW_BLOCKED');
+      expect(interactive).toContain('take the non-complete path below (detail "REVIEW_BLOCKED: no PR URL recorded")');
+      expect(interactive).not.toMatch(/--foreman|kind failure/);
+    });
+
+    test('the Phase 1 foreman retry of a "no PR URL" failure resumes at Remote Review Disposition, on the detail that step records', () => {
+      const entry = descriptionOf('Start New Run or Resume Active Run');
+      const bullet = entry.split('\n').find((line) => /^- stageOutcome\.kind is "failure"/.test(line));
+      expect(bullet).toBeDefined();
+      const clause = /a detail starting "([^"]+)" resumes at ([A-Z][A-Za-z ]+?)[,.]/.exec(bullet);
+      expect(clause).not.toBeNull();
+      const [, prefix, target] = clause;
+      // the clause sits in the foreman branch, before the interactive question a foreman run must never reach
+      expect(clause.index).toBeGreaterThan(bullet.indexOf('When FOREMAN'));
+      expect(clause.index).toBeLessThan(bullet.indexOf('Otherwise ask'));
+      // it names a real step, and the failure detail that step records starts with the prefix the gate tests for
+      expect(steps.map((s) => s.title)).toContain(target);
+      expect(/detail "([^"]+)"/.exec(foremanNoUrl())[1].startsWith(prefix)).toBe(true);
+    });
+
+    test('under --foreman an existing branch is never asked about: reused from its tip when it belongs to the issue, else a numeric suffix names a free one', () => {
+      const branch = descriptionOf('Branch Creation');
+      // the interactive question and the convention that decides ownership are unchanged
+      expect(branch).toContain('ask the user to switch or pick another name');
+      expect(branch).toContain('fix/issue-{number}-{slugified-description} for --issue');
+      const rule = /under --foreman never ask: (.+?)\. A new name:/.exec(branch);
+      expect(rule).not.toBeNull();
+      const text = rule[1];
+      expect(text).toMatch(/\breuse it\b.*\bcontinue from its tip\b/);
+      expect(text).toContain('belongs to this issue (named fix/issue-{number}-...)');
+      expect(text).toContain('can be checked out');
+      expect(text).toMatch(/\bnumeric suffix\b/);
+      expect(text.indexOf('reuse it')).toBeLessThan(text.indexOf('numeric suffix'));
+      // a new (or suffixed) name is still created through the toolchain
+      expect(branch.slice(rule.index + rule[0].length)).toContain('workflow.branch-create');
+    });
+  });
 });

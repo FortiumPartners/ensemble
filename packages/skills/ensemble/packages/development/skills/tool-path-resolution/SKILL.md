@@ -54,7 +54,17 @@ Try each tier in order. The first path that exists on disk wins.
      Pi-published under `packages/pi/skills/` via the skill-copier mechanism —
      NOT vendored, unlike lib/scripts)
 
-If none of the four tiers resolve (and, for Node-based tools, `which node`
+5. **Codex vendor bundle:** for a `packages/development/lib/<file>` target,
+   `<project>/.codex/skills/vendor/lib/<file>` (the Codex installer copies `.codex/`
+   into the target project), else `${CODEX_HOME:-~/.codex}/skills/vendor/lib/<file>`.
+   Tried after the plugin and Pi/OMP tiers.
+
+6. **OpenCode vendor bundle:** for a `packages/development/lib/<file>` target,
+   `<project>/.opencode/skill/vendor/lib/<file>` (the OpenCode installer copies `.opencode/`
+   into the target project), else `${XDG_CONFIG_HOME:-~/.config}/opencode/skill/vendor/lib/<file>`.
+   Tried after the Codex tier.
+
+If none of the six tiers resolve (and, for Node-based tools, `which node`
 fails), the calling command prints its own error message and HALTs/exits —
 this skill defines the resolution *order* only. Each caller's error text and
 follow-on behavior (smoke-checks, HALT wording, etc.) stays with the caller.
@@ -73,6 +83,7 @@ follow-on behavior (smoke-checks, HALT wording, etc.) stays with the caller.
 | `ISSUE_RUN_INDEX_CLI`   | `packages/development/lib/issue-run-index-cli.js` | `vendor/lib/issue-run-index-cli.js` |
 | `RUN_INDEX_CLI`         | `packages/development/lib/run-index-cli.js` | `vendor/lib/run-index-cli.js` |
 | `ENSEMBLE_CLI`          | `packages/development/lib/ensemble-cli.js` | `vendor/lib/ensemble-cli.js` |
+| `LIFECYCLE_CLI`         | `packages/development/lib/lifecycle-report-cli.js` | `vendor/lib/lifecycle-report-cli.js` |
 
 `VALIDATE_GIT_TOWN_SH`'s Claude Code plugin root path is nested:
 `${ENSEMBLE_ROOT}/packages/git/skills/git-town/scripts/validate-git-town.sh`.

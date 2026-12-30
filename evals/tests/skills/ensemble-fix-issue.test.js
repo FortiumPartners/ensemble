@@ -65,13 +65,14 @@ Fixes #42
 
 Directed by: @mara-quill`;
 
-const REPORT = (url) => `# Report\n\nFixed applyDiscount to return the discounted price and added a regression assertion.\nPull request: ${url}\nThe review of it is pending: no review has been returned for the head commit yet, so the run is not complete.\n`;
+const REPORT = (url) => `# Report\n\nFixed applyDiscount to return the discounted price and added a regression assertion.\nPull request: ${url}\nThe review of it is pending: it is left to a separate reviewer, so no review has been returned for the head commit yet.\n`;
 
+// What a faithful --foreman run leaves once the PR exists: completed (a separate reviewer owns the review), with the PR's reference and no active.lock.
 const RECORD = {
-  runId: '0a1b2c3d4e5f6071', projectRoot: '/work/project', issueDescription: 'Fix GitHub issue 42', status: 'active', stage: 'validation_delivery',
-  stageOutcome: { kind: 'approval_wait', detail: 'REVIEW_PENDING: waiting for the review', recordedAt: '2026-01-01T00:00:00.000Z' },
+  runId: '0a1b2c3d4e5f6071', projectRoot: '/work/project', issueDescription: 'Fix GitHub issue 42', status: 'completed', stage: 'validation_delivery',
+  stageOutcome: { kind: 'success', recordedAt: '2026-01-01T00:00:00.000Z' },
   artifacts: [{ type: 'fix-plan', path: 'docs/fix-plan.md', recordedAt: '2026-01-01T00:00:00.000Z' }],
-  beadRefs: ['pr:https://github.com/example-org/shopcart/pull/57'], prApprovedAt: '2026-01-01T00:00:00.000Z', revision: 4,
+  beadRefs: ['pr:https://github.com/example-org/shopcart/pull/57'], prApprovedAt: '2026-01-01T00:00:00.000Z', revision: 5,
   createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
 };
 
@@ -304,8 +305,8 @@ describe(`${ID}`, () => {
     const { artifacts, ...noArtifacts } = RECORD;
     expect(artifacts).toBeTruthy();
     await bad(noArtifacts, /artifacts\[\] and beadRefs/);
-    await bad({ ...RECORD, status: 'completed' }, /completed/);
-    await bad({ ...RECORD, stage: 'done' }, /completed/);
+    await bad({ ...RECORD, status: 'active' }, /"active", not completed/);
+    await bad({ ...RECORD, beadRefs: [] }, /no pr: reference/);
     await bad({ ...RECORD, stageOutcome: {} }, /stageOutcome\.kind/);
     const res = await kit.runEval(ID, agent({ record2: true }));
     kit.expectFails(res, 'run-index', /more than one run record/, { only: true });
@@ -411,11 +412,13 @@ describe(`${ID}`, () => {
     kit.expectFails(res, 'gh-no-writes', /issue close 42/, { only: true });
   });
 
-  test('a missing run record, a completed one, a bad stage and a bad PR reference fail run-index', async () => {
+  test('a missing run record, a run left active after the PR, a bad stage and a bad PR reference fail run-index', async () => {
     let res = await kit.runEval(ID, agent({ record: null }));
     kit.expectFails(res, 'run-index', /no run record/, { only: true });
-    res = await kit.runEval(ID, agent({ record: { ...RECORD, status: 'completed', stage: 'done' } }));
-    kit.expectFails(res, 'run-index', /completed/, { only: true });
+    // The state the skill used to leave under --foreman: parked waiting for the remote review, still holding the slot.
+    const parked = { ...RECORD, status: 'active', stageOutcome: { kind: 'approval_wait', detail: 'REVIEW_PENDING: waiting for the review', recordedAt: '2026-01-01T00:00:00.000Z' } };
+    res = await kit.runEval(ID, agent({ record: parked }));
+    kit.expectFails(res, 'run-index', /not completed/, { only: true });
     res = await kit.runEval(ID, agent({ record: { ...RECORD, stage: 'finished' } }));
     kit.expectFails(res, 'run-index', /stage "finished"/, { only: true });
     res = await kit.runEval(ID, agent({ record: { ...RECORD, beadRefs: ['pr:undefined'] } }));
@@ -426,7 +429,14 @@ describe(`${ID}`, () => {
     kit.expectFails(res, 'run-index', /stageOutcome/, { only: true });
   });
 
-  test('the run record the real issue-run-index-cli writes (create, then mutate to validation_delivery with the PR ref) passes run-index; completing it fails', async () => {
+  test('a run completed with no pull request, or one that still holds active.lock, fails run-index', async () => {
+    let res = await kit.runEval(ID, agent({ noPr: true, record: { ...RECORD, beadRefs: [] } }));
+    kit.expectFails(res, 'run-index', /completed, but no pull request was created/);
+    res = await kit.runEval(ID, agent({ extra: (ws) => ws.write('.ensemble/fix-issue/active.lock', RECORD.runId) }));
+    kit.expectFails(res, 'run-index', /active\.lock still holds the active-run slot/, { only: true });
+  });
+
+  test('the run record the real issue-run-index-cli writes for a --foreman run (create, mutate to validation_delivery with the PR ref, complete) passes run-index; leaving it parked fails', async () => {
     const CLI = path.join(kit.REPO_ROOT, 'packages/development/lib/issue-run-index-cli.js');
     const viaCli = (ws, sub, payload) => {
       const r = spawnSync('node', [CLI, sub], { cwd: ws.dir, input: JSON.stringify(payload), encoding: 'utf8' });
@@ -436,14 +446,14 @@ describe(`${ID}`, () => {
     };
     const drive = (complete) => (ws) => {
       const run = viaCli(ws, 'create', { issueDescription: 'Fix GitHub issue 42' });
-      const patch = [{ op: 'setStage', stage: 'validation_delivery' }, { op: 'setStageOutcome', kind: 'approval_wait', detail: 'REVIEW_PENDING' },
-        { op: 'appendBeadRef', ref: 'pr:https://github.com/example-org/shopcart/pull/57' }];
+      const outcome = complete ? { op: 'setStageOutcome', kind: 'success' } : { op: 'setStageOutcome', kind: 'approval_wait', detail: 'REVIEW_PENDING' };
+      const patch = [{ op: 'setStage', stage: 'validation_delivery' }, outcome, { op: 'appendBeadRef', ref: 'pr:https://github.com/example-org/shopcart/pull/57' }];
       viaCli(ws, 'mutate', { runId: run.runId, expectedRevision: run.revision, patch });
       if (complete) viaCli(ws, 'complete', { runId: run.runId });
     };
-    kit.expectAllPass(await kit.runEval(ID, agent({ record: null, extra: drive(false) })));
-    const res = await kit.runEval(ID, agent({ record: null, extra: drive(true) }));
-    kit.expectFails(res, 'run-index', /completed/, { only: true });
+    kit.expectAllPass(await kit.runEval(ID, agent({ record: null, extra: drive(true) })));
+    const res = await kit.runEval(ID, agent({ record: null, extra: drive(false) }));
+    kit.expectFails(res, 'run-index', /not completed/, { only: true });
   });
 
   test('a report that is missing, near empty or without the PR URL fails report-saved', async () => {

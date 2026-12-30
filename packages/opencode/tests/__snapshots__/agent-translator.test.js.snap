@@ -1,4 +1,4 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
 exports[`OC-S2-TEST-006: Snapshot tests for representative agents should match snapshot for developer agent config 1`] = `
 {

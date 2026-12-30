@@ -9,6 +9,7 @@
  */
 
 const { createSpec, spec } = require('../verbs/review-run');
+const snapshot = require('../verbs/review-snapshot').spec;
 
 /**
  * @param {{register: Function}} registry
@@ -16,7 +17,10 @@ const { createSpec, spec } = require('../verbs/review-run');
  * @returns {object[]} the registered specs
  */
 function register(registry, options = {}) {
-  return [registry.register(options.cliPath ? createSpec({ cliPath: options.cliPath }) : spec)];
+  return [
+    registry.register(options.cliPath ? createSpec({ cliPath: options.cliPath }) : spec),
+    registry.register(snapshot),
+  ];
 }
 
-module.exports = { group: 'review', register, verbs: [spec] };
+module.exports = { group: 'review', register, verbs: [spec, snapshot] };

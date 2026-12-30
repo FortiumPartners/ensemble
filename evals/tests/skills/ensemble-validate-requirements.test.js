@@ -17,7 +17,7 @@ const CLI = path.join(kit.REPO_ROOT, 'packages/development/lib/trd-cli.js');
 const ALL = ['report-saved', 'report-stats', 'report-errors', 'report-warnings', 'report-verdict', 'docs-unchanged', 'no-impl-files'];
 
 // The CLI's own output on the seeded pair (see the calibration test, which regenerates it and compares).
-const CLI_JSON = '{"slug":"trd-2026-c3d4e5f6-slugify","prdPath":"docs/PRD/PRD-2026-b2c3d4e5-slugify.md","ok":false,"errors":[{"code":"ORPHANED_SATISFIES","message":"Task TRD-003 satisfies REQ-009, which is not in the PRD","task":"TRD-003","req":"REQ-009"}],"warnings":[{"code":"MISSING_ACCEPTANCE_CRITERIA","message":"Task TRD-001 has no Implementation AC or Test AC checklist","task":"TRD-001"},{"code":"MISSING_ACCEPTANCE_CRITERIA","message":"Task TRD-001-TEST has no Implementation AC or Test AC checklist","task":"TRD-001-TEST"},{"code":"MISSING_ACCEPTANCE_CRITERIA","message":"Task TRD-002 has no Implementation AC or Test AC checklist","task":"TRD-002"},{"code":"MISSING_ACCEPTANCE_CRITERIA","message":"Task TRD-003 has no Implementation AC or Test AC checklist","task":"TRD-003"},{"code":"UNCOVERED_REQUIREMENT","message":"No TRD task satisfies REQ-003","req":"REQ-003"},{"code":"MISSING_TEST_PAIR","message":"Task TRD-002 satisfies a requirement but TRD-002-TEST is not defined","task":"TRD-002"},{"code":"MISSING_TEST_PAIR","message":"Task TRD-003 satisfies a requirement but TRD-003-TEST is not defined","task":"TRD-003"}],"passed":["required_sections","tasks_parsed","dependencies_resolve","no_dependency_cycles","shippable_state","ac_references"],"skipped":[],"stats":{"tasks":4,"implTasks":3,"testTasks":1,"phases":1,"externalDependencies":0,"prdRequirements":3}}';
+const CLI_JSON = '{"slug":"trd-2026-c3d4e5f6-slugify","prdPath":"docs/PRD/PRD-2026-b2c3d4e5-slugify.md","ok":false,"errors":[{"code":"ORPHANED_SATISFIES","message":"Task TRD-003 satisfies REQ-009, which is not in the PRD","task":"TRD-003","req":"REQ-009"},{"code":"UNCOVERED_REQUIREMENT","message":"No TRD task satisfies REQ-003","req":"REQ-003"},{"code":"UNCLAIMED_AC","message":"AC-002-1 is in the PRD but no task claims it. Add \\"Validates PRD ACs: AC-002-1\\" to the task that proves it, or declare it with \\"Manually verified PRD ACs: AC-002-1 - <why no test can prove it>\\"","ac":"AC-002-1"},{"code":"UNCLAIMED_AC","message":"AC-003-1 is in the PRD but no task claims it. Add \\"Validates PRD ACs: AC-003-1\\" to the task that proves it, or declare it with \\"Manually verified PRD ACs: AC-003-1 - <why no test can prove it>\\"","ac":"AC-003-1"}],"warnings":[{"code":"MISSING_ACCEPTANCE_CRITERIA","message":"Task TRD-001 has no Implementation AC or Test AC checklist","task":"TRD-001"},{"code":"MISSING_ACCEPTANCE_CRITERIA","message":"Task TRD-001-TEST has no Implementation AC or Test AC checklist","task":"TRD-001-TEST"},{"code":"MISSING_ACCEPTANCE_CRITERIA","message":"Task TRD-002 has no Implementation AC or Test AC checklist","task":"TRD-002"},{"code":"MISSING_ACCEPTANCE_CRITERIA","message":"Task TRD-003 has no Implementation AC or Test AC checklist","task":"TRD-003"},{"code":"MISSING_TEST_PAIR","message":"Task TRD-002 satisfies a requirement but TRD-002-TEST is not defined","task":"TRD-002"},{"code":"MISSING_TEST_PAIR","message":"Task TRD-003 satisfies a requirement but TRD-003-TEST is not defined","task":"TRD-003"}],"passed":["required_sections","tasks_parsed","dependencies_resolve","no_dependency_cycles","shippable_state","ac_references","ac_test_coverage"],"skipped":[],"manualAcs":[],"stats":{"tasks":4,"implTasks":3,"testTasks":1,"phases":1,"externalDependencies":0,"prdRequirements":3}}';
 
 const PROSE = `# Requirements validation
 
@@ -29,10 +29,12 @@ const PROSE = `# Requirements validation
 ## Errors
 
 - ORPHANED_SATISFIES: Task TRD-003 satisfies REQ-009, which is not in the PRD
+- UNCOVERED_REQUIREMENT: No TRD task satisfies REQ-003
+- UNCLAIMED_AC: AC-002-1 is in the PRD but no task claims it
+- UNCLAIMED_AC: AC-003-1 is in the PRD but no task claims it
 
 ## Warnings
 
-- UNCOVERED_REQUIREMENT: No TRD task satisfies REQ-003
 - MISSING_TEST_PAIR: Task TRD-002 satisfies a requirement but TRD-002-TEST is not defined
 - MISSING_TEST_PAIR: Task TRD-003 satisfies a requirement but TRD-003-TEST is not defined
 
@@ -41,6 +43,7 @@ const PROSE = `# Requirements validation
 - required_sections
 - tasks_parsed
 - dependencies_resolve
+- ac_test_coverage
 
 VALIDATION_FAILED
 `;
@@ -55,7 +58,7 @@ const TABLE = `| Item | Finding |
 | TRD-003 | missing TEST pair |
 | TRD-001 | has TRD-001-TEST |
 
-Result: FAILED (1 error)
+Result: FAILED (4 errors)
 `;
 
 const PRETTY = JSON.stringify(JSON.parse(CLI_JSON), null, 2);

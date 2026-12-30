@@ -1,6 +1,6 @@
 {
   "name": "@sunstone-partners/ensemble-full",
-  "version": "10.1.21",
+  "version": "10.6.0",
   "description": "Complete ensemble ecosystem (meta-package with all plugins)",
   "scripts": {
     "test": "jest --passWithNoTests",
@@ -25,7 +25,7 @@
     "jira": "bin/jira"
   },
   "devDependencies": {
-    "jest": "^29.7.0"
+    "jest": "^30.5.2"
   },
   "peerDependencies": {
     "@sunstone-partners/ensemble-ai": "^7.0.0",

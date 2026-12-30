@@ -51,6 +51,7 @@ team:
   - Implementation AC:
     - [ ] slugify lowercases and joins words with dashes
 - [ ] **TRD-001-TEST**: Test slugify (1h) [verifies TRD-001] [satisfies REQ-001] [depends: TRD-001]
+  - Target File: test/slugify.test.js
   - Test AC:
     - [ ] Tests cover lowercase and joining
     - Validates PRD ACs: AC-001-1
@@ -63,6 +64,7 @@ team:
   - Implementation AC:
     - [ ] Leading and trailing dashes are removed
 - [ ] **TRD-002-TEST**: Test trimming (1h) [verifies TRD-002] [satisfies REQ-001] [depends: TRD-002]
+  - Target File: test/slugify.test.js
   - Test AC:
     - [ ] Tests cover trimming
     - Validates PRD ACs: AC-001-2
@@ -70,6 +72,7 @@ team:
   - Implementation AC:
     - [ ] Non-string input returns an empty string
 - [ ] **TRD-003-TEST**: Test non-string input (1h) [verifies TRD-003] [satisfies REQ-002] [depends: TRD-003]
+  - Target File: test/slugify.test.js
   - Test AC:
     - [ ] Tests cover non-string input
     - Validates PRD ACs: AC-002-1

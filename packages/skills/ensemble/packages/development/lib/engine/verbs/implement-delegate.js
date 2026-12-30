@@ -5,6 +5,7 @@ const { isResult, refused } = require('../result');
 const { requireTrd, slugOf } = require('../trd-source');
 const { isClosed, isTaskLevel, readIssues, scopeBeads } = require('../tracker');
 const { checkReferences, labelBeads } = require('./implement-bead-health');
+const { requireCompletePlan } = require('../plan-gate');
 
 /** Quote each argument as a shell word; the returned commands are instructions, never executed here. */
 function quote(value) {
@@ -19,6 +20,7 @@ function dispatch(call, { beads, delegation, instructions }) {
       name: delegation.retry === 0 ? 'wave' : 'wave-retry',
       prompt: `${instructions}\nWrite the builder-wave result to the manifest's outPath. Copy head, role and step from the brief. Keep head as the immutable dispatch revision; report ending_head from git rev-parse HEAD after the wave. Report exit_code, terminal_state, bead_counts, branch_state and last_task_closed; put command output in output.`,
     }],
+    lifecycle: { trd: delegation.trd },
     role: 'builder-wave',
   });
 }
@@ -35,6 +37,9 @@ function handler(call) {
   if (!beads.some(bead => bead.id === rootEpicId && bead.kind === 'epic')) {
     return refused('ROOT_EPIC_NOT_SCOPED', `ROOT_EPIC_ID '${rootEpicId}' is not the epic of '${slug}'.`);
   }
+  // Issue #642: nothing is labelled, claimed or handed out until the plan covers the PRD and TRD.
+  const incomplete = requireCompletePlan(call, trd.path);
+  if (incomplete) return incomplete;
   const warnings = [];
   const label = labelBeads(call, slug, warnings);
   if (isResult(label)) return label;

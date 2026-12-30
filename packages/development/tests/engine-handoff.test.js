@@ -645,10 +645,10 @@ describe('a decision in a non-interactive run', () => {
 });
 
 describe('roles are published', () => {
-  test('--describe lists builder-wave, reviewer and pr-prose with both schemas', () => {
+  test('--describe lists builder-wave, criteria-review, reviewer and pr-prose with both schemas', () => {
     const { envelope } = runMain(['--describe'], makeCtx());
     const roles = Object.fromEntries(envelope.data.roles.map(role => [role.name, role]));
-    expect(Object.keys(roles).sort()).toEqual(['builder-wave', 'pr-prose', 'reviewer']);
+    expect(Object.keys(roles).sort()).toEqual(['builder-wave', 'criteria-review', 'pr-prose', 'reviewer']);
     for (const role of Object.values(roles)) {
       expect(role.briefSchema.additionalProperties).toBe(false);
       expect(role.resultSchema.additionalProperties).toBe(false);

@@ -1,4 +1,4 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
 exports[`OC-S1-TEST-003: Snapshot tests for generated Markdown should match snapshot for JSON config entry (create-trd) 1`] = `
 {

@@ -72,6 +72,29 @@ a path is matched ignoring letter case, because a case-insensitive checkout
 (macOS, Windows) writes `PR-REVIEW-GATE.JS` over `pr-review-gate.js`; a bare
 file name such as `REVIEW.md` is matched exactly, at any depth.
 
+### A sole maintainer's own sensitive-path PR
+
+A sensitive-path PR needs two human approvals, and `soloMaintainer` does not
+lower that (see its row in the table below). When the repository has exactly
+one maintainer login and that maintainer is also the PR's author, the host will
+not record an approval from an author on their own PR, so the two-human
+requirement cannot be met on the host. This file does not decide what to do
+about that; it describes what exists today:
+
+- The review rig holds the PR for a person and never merges it: it posts a
+  `needs-human` verdict as a comment on the PR. It applies no label. That
+  verdict comes from the rig, not from this file or from code in this
+  repository.
+- The maintainer can merge it themselves with an override comment recorded on
+  the PR. The comment must say plainly that it is a single-maintainer override
+  and that no approval is recorded; it must not suggest the two-human
+  requirement was met. This works only while the host allows it: at the time of
+  writing, branch protection on `dev` requires no reviews. That is host
+  configuration, which this file does not control and which can change.
+- Alternatively, a second human, or a separate bot identity as the PR's author,
+  makes a real approval possible, and the requirement can then be met in the
+  usual way.
+
 ## Policy
 
 The fenced block below is the only place policy keys are read from. The

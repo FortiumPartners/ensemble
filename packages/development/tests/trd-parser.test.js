@@ -935,6 +935,7 @@ describe('parseTRD — ParsedTRD contract shape', () => {
         'id',
         'implementationAc',
         'isTest',
+        'manualAcs',
         'nestedSubitems',
         'phaseN',
         'proofOfRequirement',

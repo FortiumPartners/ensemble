@@ -845,7 +845,7 @@ describe('AC6: swap-consistency -- trd-cli bead-context, complexity-analyzer and
     cfg.installStub(project.binDir, { showResponses, listResponse });
     const PATH = buildPath(project.binDir);
 
-    const beadContext = runNode(TRD_CLI, ['bead-context', '--bead', beadId, '--trd', project.trdPath], project.dir, { PATH });
+    const beadContext = runNode(TRD_CLI, ['bead-context', '--bead', beadId, '--trd', project.trdPath, '--no-plan-check'], project.dir, { PATH });
     expect(beadContext.status).toBe(0);
     expect(beadContext.json.ok).toBe(true);
 

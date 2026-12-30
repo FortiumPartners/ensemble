@@ -47,6 +47,17 @@ editing" in every specialist, architect, code-reviewer and test-runner prompt fo
 bead; code-reviewer MUST check the diff against the PRD ACs in `bead_context`.
 Never implement a bead whose context read failed.
 
+Lifecycle marks: when the payload's `lifecycle_marks` is non-null, run its `command` with Bash,
+`--event start` just before and `--event end` just after each builder dispatch (`--phase Implement`,
+including authoring a `TRD-NNN-TEST` task), each code-reviewer dispatch (`--phase Verification`),
+and each test-runner delegation together with the fix loop it triggers (`--phase Test`: `start`
+before the test-runner, `end` once the run passes or the failure is escalated; builder or
+deep-debugger dispatches that fix a failing run sit inside that Test span with no Implement
+marks of their own), with
+`--ref '<the bead's TRD task id>'`. Fill in only the phase, event and a task id matching
+`[A-Za-z0-9._-]{1,64}` (else drop `--ref`); never place other bead, TRD or PRD text on the command
+line. A failing mark prints `LIFECYCLE MARK FAILED: <message>` once and the build continues.
+
 Quality-loop work that needs a reviewer, advisor, architect, or PM is delegated
 with Task. If Task is unavailable in your runtime, perform that step inline and
 say so in your summary.

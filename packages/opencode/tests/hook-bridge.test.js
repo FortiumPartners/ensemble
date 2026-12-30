@@ -846,3 +846,57 @@ describe('OC-S3-DIST-003: Plugin hook wiring in entry point', () => {
     await result['tool.execute.after']({ tool: 'Task', args: {} }, {});
   });
 });
+
+// ---------------------------------------------------------------------------
+// Build-time HookBridgeGenerator: a bad hooks.json must not be dropped silently
+// ---------------------------------------------------------------------------
+describe('HookBridgeGenerator.generate() - reports unreadable hooks.json', () => {
+  const os = require('os');
+  const { HookBridgeGenerator } = require('../../../scripts/generate-opencode/src/hook-bridge');
+  let root;
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'hook-bridge-gen-'));
+  });
+  afterEach(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  function writeHooks(pkg, text) {
+    const dir = path.join(root, 'packages', pkg, 'hooks');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'hooks.json'), text);
+  }
+
+  it('counts good hooks and records the malformed file as an error', () => {
+    writeHooks('good', JSON.stringify({
+      hooks: { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: 'x' }] }] },
+    }));
+    writeHooks('bad', '{ not json');
+
+    const summary = new HookBridgeGenerator({ rootDir: root }).generate();
+
+    expect(summary.totalDiscovered).toBe(1);
+    expect(summary.errors).toHaveLength(1);
+    expect(summary.errors[0].packageName).toBe('bad');
+  });
+
+  it('scans the packagesDir it is given, not <rootDir>/packages', () => {
+    const custom = path.join(root, 'elsewhere');
+    const dir = path.join(custom, 'pkg', 'hooks');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'hooks.json'), JSON.stringify({
+      hooks: { PostToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: 'x' }] }] },
+    }));
+
+    const summary = new HookBridgeGenerator({ rootDir: root, packagesDir: custom }).generate();
+
+    expect(summary.totalDiscovered).toBe(1);
+    expect(summary.postToolUse).toBe(1);
+  });
+
+  it('reports no errors when every hooks.json parses', () => {
+    writeHooks('good', JSON.stringify({ hooks: {} }));
+    expect(new HookBridgeGenerator({ rootDir: root }).generate().errors).toEqual([]);
+  });
+});

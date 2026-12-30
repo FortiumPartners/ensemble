@@ -7,7 +7,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const { makeRepo } = require('./helpers/engine-repo');
+const { initRepo, makeRepo } = require('./helpers/engine-repo');
 
 describe('the fixture environment', () => {
   test('the PATH holds only the fixture bin directory and the allowed tools', () => {
@@ -36,5 +36,17 @@ describe('the fixture environment', () => {
     const out = execFileSync('node', ['--version'], { encoding: 'utf8', env: fx.env });
 
     expect(out.trim()).toMatch(/^v\d+/);
+  });
+
+  // Issue #590: the fixture's branch name followed the machine's `init.defaultBranch`, so a machine configured for
+  // `main` started on `main` and a test that creates `main` to exercise the default-branch path failed.
+  test.each(['main', 'trunk', 'master'])('the fixture starts on master whatever init.defaultBranch is (%s)', (configured) => {
+    const fx = makeRepo({ files: { 'README.md': 'fixture\n' }, init: false });
+    fs.writeFileSync(path.join(fx.env.HOME, '.gitconfig'), `[init]\n\tdefaultBranch = ${configured}\n`);
+
+    initRepo(fx);
+
+    const branch = execFileSync('git', ['symbolic-ref', '--short', 'HEAD'], { cwd: fx.root, env: fx.env, encoding: 'utf8' });
+    expect(branch.trim()).toBe('master');
   });
 });

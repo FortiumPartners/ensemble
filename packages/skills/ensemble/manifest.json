@@ -394,6 +394,9 @@
     "closure.js": [
       "packages/development/lib/engine/closure.js"
     ],
+    "criteria-review.js": [
+      "packages/development/lib/engine/criteria-review.js"
+    ],
     "describe.js": [
       "packages/development/lib/engine/describe.js"
     ],
@@ -431,11 +434,20 @@
       "packages/development/lib/engine/ledger.js",
       "packages/development/lib/toolchain/ledger.js"
     ],
+    "lifecycle-marks.js": [
+      "packages/development/lib/engine/lifecycle-marks.js"
+    ],
+    "lifecycle-report-step.js": [
+      "packages/development/lib/engine/lifecycle-report-step.js"
+    ],
     "messages.js": [
       "packages/development/lib/engine/messages.js"
     ],
     "mount.js": [
       "packages/development/lib/engine/mount.js"
+    ],
+    "plan-gate.js": [
+      "packages/development/lib/engine/plan-gate.js"
     ],
     "plan.js": [
       "packages/development/lib/engine/plan.js"
@@ -513,6 +525,9 @@
     "implement-resume.js": [
       "packages/development/lib/engine/verbs/implement-resume.js"
     ],
+    "implement-review-criteria.js": [
+      "packages/development/lib/engine/verbs/implement-review-criteria.js"
+    ],
     "implement-scaffold.js": [
       "packages/development/lib/engine/verbs/implement-scaffold.js"
     ],
@@ -524,6 +539,9 @@
     ],
     "review-run.js": [
       "packages/development/lib/engine/verbs/review-run.js"
+    ],
+    "review-snapshot.js": [
+      "packages/development/lib/engine/verbs/review-snapshot.js"
     ],
     "verification.js": [
       "packages/development/lib/engine/verification.js"
@@ -539,6 +557,18 @@
     ],
     "issue-run-index-cli.js": [
       "packages/development/lib/issue-run-index-cli.js"
+    ],
+    "lifecycle-report-cli.js": [
+      "packages/development/lib/lifecycle-report-cli.js"
+    ],
+    "lifecycle-report.js": [
+      "packages/development/lib/lifecycle-report.js"
+    ],
+    "lifecycle-session-locations.js": [
+      "packages/development/lib/lifecycle-session-locations.js"
+    ],
+    "lifecycle-usage-sources.js": [
+      "packages/development/lib/lifecycle-usage-sources.js"
     ],
     "local-ci-baseline.js": [
       "packages/development/lib/local-ci-baseline.js"
@@ -584,6 +614,9 @@
     ],
     "phase-tracker.js": [
       "packages/development/lib/phase-tracker.js"
+    ],
+    "plan-coverage.js": [
+      "packages/development/lib/plan-coverage.js"
     ],
     "pr-review-approvals.js": [
       "packages/development/lib/pr-review-approvals.js"

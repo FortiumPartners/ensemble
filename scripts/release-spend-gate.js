@@ -41,7 +41,73 @@ function totals(report) {
   const modelCost = Object.values(byModel).reduce((sum, usage) => sum + usage.costUsd, 0);
   const judgeCostUsd = number(report.judgeCostUsd ?? 0, 'judgeCostUsd');
   if (Math.abs(modelCost + judgeCostUsd - totalCostUsd) > 0.000001) throw new Error('totalCostUsd does not reconcile with modelUsage and judge costs');
-  return { totalCostUsd, byModel, provenance: report.provenance };
+  // The per-eval breakdown is information only: a corrupt one is dropped and named in perEvalError, never thrown,
+  // so it cannot stop the gate before approval_required and increase_usd are written.
+  let perEval = null;
+  let perEvalError = null;
+  try {
+    perEval = perEvalOf(report);
+  } catch (error) {
+    perEvalError = error.message;
+  }
+  return { totalCostUsd, byModel, provenance: report.provenance, perEval, perEvalError };
+}
+
+// Reports from before the breakdown existed have none, and that is not an error. A malformed one throws here and
+// totals() turns that into perEvalError.
+function perEvalOf(report) {
+  if (report.perEval === undefined) return null;
+  if (!report.perEval || typeof report.perEval !== 'object' || Array.isArray(report.perEval)) throw new Error('perEval must be an object keyed by eval id');
+  const byEval = {};
+  for (const [evalId, entry] of Object.entries(report.perEval)) {
+    if (!entry || typeof entry !== 'object') throw new Error(`perEval ${evalId} must be an object`);
+    const byModel = {};
+    for (const [model, usage] of Object.entries(entry.modelUsage || {})) {
+      if (!usage || typeof usage !== 'object') throw new Error(`perEval ${evalId} ${model} must be an object`);
+      byModel[model] = number(usage.costUSD ?? usage.costUsd ?? 0, `perEval ${evalId} ${model} cost`);
+    }
+    byEval[evalId] = { costUsd: number(entry.costUsd, `perEval ${evalId} costUsd`), runs: number(entry.runs ?? 0, `perEval ${evalId} runs`), byModel };
+  }
+  return byEval;
+}
+
+// Per-eval change against the baseline, largest growth first. Null when either report has no breakdown, because a
+// partial comparison would blame an eval for the whole spend the other side never recorded. Never feeds approvalRequired.
+function perEvalDeltas(before, after) {
+  if (!before || !after) return null;
+  const rows = [];
+  for (const evalId of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const was = before[evalId] ? before[evalId].costUsd : 0;
+    const now = after[evalId] ? after[evalId].costUsd : 0;
+    rows.push({ evalId, beforeUsd: was, afterUsd: now, deltaUsd: now - was });
+  }
+  return rows.sort((a, b) => b.deltaUsd - a.deltaUsd || a.evalId.localeCompare(b.evalId));
+}
+
+function summaryMarkdown(result) {
+  const usd = (n) => `$${n.toFixed(2)}`;
+  const signed = (n) => `${n < 0 ? '-' : '+'}${usd(Math.abs(n))}`;
+  const { before, after, perEvalDeltas: deltas } = result;
+  const lines = ['## Release spend per eval', ''];
+  if (after.perEval) {
+    lines.push('| Eval | Cost | Runs | By model |', '| --- | ---: | ---: | --- |');
+    for (const [evalId, entry] of Object.entries(after.perEval).sort((a, b) => b[1].costUsd - a[1].costUsd || a[0].localeCompare(b[0]))) {
+      lines.push(`| ${evalId} | ${usd(entry.costUsd)} | ${entry.runs} | ${Object.entries(entry.byModel).map(([m, c]) => `${m} ${usd(c)}`).join(', ')} |`);
+    }
+  } else if (after.perEvalError) {
+    lines.push(`The current report's per-eval breakdown was ignored: ${after.perEvalError}.`);
+  } else {
+    lines.push('The current report has no per-eval breakdown.');
+  }
+  if (before.perEvalError) lines.push('', `The baseline's per-eval breakdown was ignored: ${before.perEvalError}.`);
+  lines.push('', `### Change against ${before.provenance.releaseVersion}`, '');
+  if (!deltas) {
+    lines.push('No per-eval comparison: a report has no per-eval breakdown.');
+  } else {
+    lines.push('| Eval | Before | After | Change |', '| --- | ---: | ---: | ---: |');
+    for (const row of deltas) lines.push(`| ${row.evalId} | ${usd(row.beforeUsd)} | ${usd(row.afterUsd)} | ${signed(row.deltaUsd)} |`);
+  }
+  return `${lines.join('\n')}\n`;
 }
 
 function compare(baseline, current, { noiseUsd = 1, noisePercent = 0.05, noiseTokens = 200000 } = {}) {
@@ -52,9 +118,14 @@ function compare(baseline, current, { noiseUsd = 1, noisePercent = 0.05, noiseTo
   if (before.provenance.evalConfig !== after.provenance.evalConfig) throw new Error('baseline and current evalConfig differ');
   if (before.provenance.evalsTree !== after.provenance.evalsTree) throw new Error('baseline and current evalsTree differ');
   if (before.recordCount !== after.recordCount) throw new Error('baseline and current recordCount differ');
-  const beforeEvalIds = [...baseline.coverage.evalIds].sort();
-  const afterEvalIds = [...current.coverage.evalIds].sort();
-  if (JSON.stringify(beforeEvalIds) !== JSON.stringify(afterEvalIds)) throw new Error('baseline and current eval coverage differs');
+  const beforeEvalIds = new Set(baseline.coverage.evalIds);
+  const afterEvalIds = new Set(current.coverage.evalIds);
+  // Evals the baseline measured must still be measured: losing coverage would hide spend, so it fails closed.
+  const droppedEvalIds = [...beforeEvalIds].filter((id) => !afterEvalIds.has(id)).sort();
+  if (droppedEvalIds.length) throw new Error(`current eval coverage dropped baseline evals: ${droppedEvalIds.join(', ')}`);
+  // Evals added since the baseline release (their skill did not exist then) have no baseline to compare against,
+  // and the report holds only per-model totals, so their spend cannot be separated. A human approves instead.
+  const addedEvalIds = [...afterEvalIds].filter((id) => !beforeEvalIds.has(id)).sort();
   const increaseUsd = after.totalCostUsd - before.totalCostUsd;
   const thresholdUsd = Math.max(noiseUsd, before.totalCostUsd * noisePercent);
   const tokenGrowth = [];
@@ -70,8 +141,8 @@ function compare(baseline, current, { noiseUsd = 1, noisePercent = 0.05, noiseTo
       if (delta > threshold) tokenGrowth.push({ model, field, delta, threshold });
     }
   }
-  const approvalRequired = increaseUsd > thresholdUsd || tokenGrowth.length > 0;
-  return { before, after, increaseUsd, thresholdUsd, tokenGrowth, approvalRequired };
+  const approvalRequired = increaseUsd > thresholdUsd || tokenGrowth.length > 0 || addedEvalIds.length > 0;
+  return { before, after, increaseUsd, thresholdUsd, tokenGrowth, addedEvalIds, approvalRequired, perEvalDeltas: perEvalDeltas(before.perEval, after.perEval) };
 }
 
 function parse(argv) {
@@ -103,7 +174,15 @@ function main(argv = process.argv.slice(2)) {
     const result = compare(baseline, current, { noiseUsd: options.noiseusd ?? 1, noisePercent: options.noisepercent ?? 0.05 });
     const output = { ...result, approvalRequired: result.approvalRequired ? 'true' : 'false' };
     console.log(JSON.stringify(output, null, 2));
+    // The decision outputs come first; the per-eval summary is information only and must never drop them.
     if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `approval_required=${output.approvalRequired}\nincrease_usd=${result.increaseUsd.toFixed(2)}\n`);
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      try {
+        fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summaryMarkdown(result));
+      } catch (error) {
+        console.error(`per-eval summary not written: ${error.message}`);
+      }
+    }
     return result.approvalRequired ? 10 : 0;
   } catch (error) {
     console.error(error.message);
@@ -112,4 +191,4 @@ function main(argv = process.argv.slice(2)) {
 }
 
 if (require.main === module) process.exitCode = main();
-module.exports = { compare, totals, parse, assertIdentity, main };
+module.exports = { summaryMarkdown, compare, totals, parse, assertIdentity, main };

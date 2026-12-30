@@ -194,9 +194,10 @@ describe('OC-S3-CLI-006: Pipeline orchestration', () => {
     expect(result.stdout).toMatch(/agent/i);
   });
 
-  it('should gracefully skip HookBridgeGenerator (not yet implemented)', () => {
+  it('should run the HookBridge stage and report discovered hooks, not a skip', () => {
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toMatch(/hook.*skip|skip.*hook|hook.*not.*implement/i);
+    expect(result.stdout).toMatch(/HookBridge.*\d+ hooks discovered/);
+    expect(result.stdout).not.toMatch(/HookBridge.*(skipped|not yet implemented)/i);
   });
 
   it('should execute ManifestGenerator step', () => {

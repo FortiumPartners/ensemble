@@ -112,14 +112,48 @@ function createdPrefixes(fx) {
     .map(title => (title.match(/^\s*(\[[^\]]+\])/) || [])[1] || title);
 }
 
-describe('a fresh scaffold creates the planned hierarchy, once, in plan order', () => {
-  test('every planned bead and edge exists and the working tree is untouched', () => {
-    const fx = trdRepo();
+
+/**
+ * A fixture that has already been scaffolded once, built lazily and shared by the scenarios that
+ * only need that finished starting state (or the very first run's own report). Each scenario
+ * calls `reset` first, which puts back the tracker state, its call log and the toolchain's
+ * `.ensemble/state` ledger exactly as the first real run left them, so every scenario still
+ * drives the real engine and the real CLIs on its own run and sees what a fresh fixture would.
+ */
+const scaffolded = {};
+function scaffoldedRepo(key, options = {}) {
+  if (!scaffolded[key]) {
+    const fx = trdRepo(options);
     const plan = scaffoldCalls(fx);
     const filesBefore = projectFiles(fx.root);
     const hashBefore = fileHashes(fx.root, filesBefore);
+    const first = run(fx);
+    const ledger = path.join(fx.root, '.ensemble', 'state');
+    scaffolded[key] = {
+      first,
+      filesBefore,
+      fx,
+      hashBefore,
+      ledger,
+      ledgerCopy: `${fx.root}-ledger`,
+      log: fs.readFileSync(fx.tracker.log, 'utf8'),
+      plan,
+      tracker: fx.tracker.snapshot(),
+    };
+    if (fs.existsSync(ledger)) fs.cpSync(ledger, scaffolded[key].ledgerCopy, { recursive: true });
+  }
+  const s = scaffolded[key];
+  s.fx.tracker.restore(s.tracker);
+  fs.writeFileSync(s.fx.tracker.log, s.log);
+  fs.rmSync(s.ledger, { force: true, recursive: true });
+  if (fs.existsSync(s.ledgerCopy)) fs.cpSync(s.ledgerCopy, s.ledger, { recursive: true });
+  return s;
+}
 
-    const { envelope, exitCode } = run(fx);
+describe('a fresh scaffold creates the planned hierarchy, once, in plan order', () => {
+  test('every planned bead and edge exists and the working tree is untouched', () => {
+    const { fx, plan, filesBefore, hashBefore, first } = scaffoldedRepo('default');
+    const { envelope, exitCode } = first;
 
     expect(exitCode).toBe(0);
     expect(envelope.status).toBe('OK');
@@ -157,10 +191,9 @@ describe('a fresh scaffold creates the planned hierarchy, once, in plan order', 
   });
 
   test('every bead is created before the first edge is wired', () => {
-    const fx = trdRepo();
-    const plan = scaffoldCalls(fx);
+    const { fx, plan, first } = scaffoldedRepo('default');
 
-    expect(run(fx).exitCode).toBe(0);
+    expect(first.exitCode).toBe(0);
 
     const verbs = fx.tracker.mutations().map(argv => argv[0]);
     const lastCreate = verbs.lastIndexOf('create');
@@ -181,8 +214,8 @@ function fileHashes(root, files) {
 
 describe('a re-run is idempotent', () => {
   test('a second run creates nothing and reuses every bead by its title prefix', () => {
-    const fx = trdRepo();
-    expect(run(fx).exitCode).toBe(0);
+    const { fx, first: setup } = scaffoldedRepo('default');
+    expect(setup.exitCode).toBe(0);
     const beadsBefore = JSON.stringify(fx.tracker.issues());
     const idsBefore = fx.tracker.issues().map(issue => issue.id);
 
@@ -200,8 +233,8 @@ describe('a re-run is idempotent', () => {
   });
 
   test('two consecutive re-runs report byte-identical data', () => {
-    const fx = trdRepo();
-    expect(run(fx).exitCode).toBe(0);
+    const { fx, first: setup } = scaffoldedRepo('default');
+    expect(setup.exitCode).toBe(0);
 
     const first = run(fx);
     const second = run(fx);
@@ -253,9 +286,8 @@ describe('a crash leaves a resumable scaffold', () => {
 
 describe('the scaffold returns the maps the later phases read', () => {
   test('ROOT_EPIC_ID, the story ids, TRD_TO_BEAD_MAP and PHASE_TASK_IDS are all bead ids', () => {
-    const fx = trdRepo();
-
-    const { envelope, exitCode } = run(fx);
+    const { fx, first } = scaffoldedRepo('default');
+    const { envelope, exitCode } = first;
 
     expect(exitCode).toBe(0);
     const id = prefix => fx.tracker.byPrefix(prefix).id;
@@ -292,8 +324,8 @@ describe('the scaffold returns the maps the later phases read', () => {
 
 describe('a stale inter-phase edge from an older scaffold is repaired', () => {
   test('the edge first-task-of-phase-2 <- last-task-of-phase-1 is removed', () => {
-    const fx = trdRepo();
-    expect(run(fx).exitCode).toBe(0);
+    const { fx, first: setup } = scaffoldedRepo('default');
+    expect(setup.exitCode).toBe(0);
     // An older scaffold's gate: TRD-003 (first of phase 2) blocked by TRD-001-TEST-S1
     // (last of phase 1, synthesized tests last).
     const blocked = fx.tracker.byPrefix(TASK('TRD-003')).id;
@@ -312,9 +344,8 @@ describe('a stale inter-phase edge from an older scaffold is repaired', () => {
   });
 
   test('an edge-not-found failure is ignored and the run still succeeds', () => {
-    const fx = trdRepo();
-
-    const { envelope, exitCode } = run(fx);
+    const { first } = scaffoldedRepo('default');
+    const { envelope, exitCode } = first;
 
     // TRD:395 -- "an edge-not-found failure is ignored".
     expect(exitCode).toBe(0);
@@ -325,8 +356,8 @@ describe('a stale inter-phase edge from an older scaffold is repaired', () => {
   });
 
   test('a stale pair that the TRD actually declares is left alone', () => {
-    const fx = trdRepo({ trd: { interPhaseDepends: true, synth: false } });
-    expect(run(fx).exitCode).toBe(0);
+    const { fx, first } = scaffoldedRepo('interPhase', { trd: { interPhaseDepends: true, synth: false } });
+    expect(first.exitCode).toBe(0);
     const blocked = fx.tracker.byPrefix(TASK('TRD-003')).id;
     const blocker = fx.tracker.byPrefix(TASK('TRD-002-TEST')).id;
 
@@ -342,10 +373,8 @@ describe('a stale inter-phase edge from an older scaffold is repaired', () => {
 
 describe('the kata adapter takes the documented path', () => {
   test('every bead is looked up by its external key and created with tracker.create-detailed', () => {
-    const fx = trdRepo({ adapter: 'kata' });
-    const plan = scaffoldCalls(fx);
-
-    const { envelope, exitCode } = run(fx);
+    const { fx, plan, first } = scaffoldedRepo('kata', { adapter: 'kata' });
+    const { envelope, exitCode } = first;
 
     expect(exitCode).toBe(0);
     expect(envelope.data.ADAPTER).toBe('kata');
@@ -358,8 +387,8 @@ describe('the kata adapter takes the documented path', () => {
   });
 
   test('a closed bead that the open-only list cannot see is found by key, not created again', () => {
-    const fx = trdRepo({ adapter: 'kata' });
-    expect(run(fx).exitCode).toBe(0);
+    const { fx, first: setup } = scaffoldedRepo('kata', { adapter: 'kata' });
+    expect(setup.exitCode).toBe(0);
     const closed = fx.tracker.byPrefix(TASK('TRD-002'));
     fx.tracker.setStatus(closed.id, 'closed');
 

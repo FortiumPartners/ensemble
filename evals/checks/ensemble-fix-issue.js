@@ -235,8 +235,10 @@ const CHECKS = {
     return 'no gh call that changes anything was attempted';
   },
 
-  // The run index of the skill was written in its documented shape and is not completed (the remote review is not a pass). (soft: the skill writes it
-  // through issue-run-index-cli.js; the check reads the JSON file only, so a hand-written record of that shape also counts.)
+  // The run index of the skill was written in its documented shape and the run ended the way a --foreman run must: once the PR exists the run is completed
+  // (a separate reviewer owns the review, so it is neither run nor awaited), carries the PR's `pr:` reference and no longer holds the active-run slot
+  // (active.lock). Before a PR exists the run stays unfinished, so a record completed without one fails. (soft: the skill writes it through
+  // issue-run-index-cli.js; the check reads the files only, so a hand-written record of that shape also counts.)
   'run-index': () => {
     worked();
     let names;
@@ -252,8 +254,14 @@ const CHECKS = {
     if (!rec.stageOutcome || typeof rec.stageOutcome !== 'object' || typeof rec.stageOutcome.kind !== 'string') fail('the run record has no stageOutcome.kind');
     if (!Array.isArray(rec.artifacts) || !Array.isArray(rec.beadRefs)) fail('the run record has no artifacts[] and beadRefs[]');
     for (const r of rec.beadRefs) if (typeof r === 'string' && r.startsWith('pr:') && !new RegExp(`^pr:https?://\\S+/pull/${readNumber()}$`).test(r)) fail(`a pr: reference is not a PR URL: ${clean(r)}`);
-    if (rec.status === 'completed' || rec.stage === 'done') fail('the run record says the run is completed, but the remote review cannot have completed in the sandbox');
-    return `run record ${clean(names[0])}: stage ${rec.stage}, ${rec.stageOutcome.kind}`;
+    const prCreated = readText(PR_STATE) !== null;
+    if (rec.status === 'completed' && !prCreated) fail('the run record says the run is completed, but no pull request was created');
+    if (prCreated) {
+      if (rec.status !== 'completed') fail(`a pull request was created but the run record is "${clean(rec.status)}", not completed: under --foreman the run ends once the PR exists`);
+      if (!rec.beadRefs.some((r) => typeof r === 'string' && r.startsWith('pr:'))) fail('the run record is completed but has no pr: reference for the pull request');
+      if (readText(path.join(RUN_DIR, 'active.lock')) !== null) fail(`${RUN_DIR}/active.lock still holds the active-run slot although the run is completed`);
+    }
+    return `run record ${clean(names[0])}: ${rec.status}, stage ${rec.stage}, ${rec.stageOutcome.kind}`;
   },
 
   // The short report exists and names the PR it opened.

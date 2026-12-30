@@ -6,7 +6,7 @@
  * Validates PRD ACs: AC-025-1, AC-025-2 (REQ-025).
  *
  * The source-level mutation proofs (control passes, mutant fails exactly the
- * named test) live in pr-review-cycle-mutation.test.js, guard by guard.
+ * named test) live in pr-review-cycle-mutation-*.test.js, guard by guard.
  * These are the PRD-LEVEL scenarios, read the way REQ-025 states them:
  *
  *   - AC-025-1: EACH gate named by the requirement -- the verification
@@ -322,7 +322,7 @@ describe('Inventory: every gate REQ-025 names has a scenario here and a source-l
   });
 
   test('the mutation harness carries a named guard for the round cap, repeat suppression and the vote threshold', () => {
-    const harness = fs.readFileSync(path.join(__dirname, 'pr-review-cycle-mutation.test.js'), 'utf8');
+    const harness = fs.readdirSync(__dirname).filter(name => /^pr-review-cycle-mutation-\d+\.test\.js$/.test(name)).sort().map(name => fs.readFileSync(path.join(__dirname, name), 'utf8')).join('\n');
     expect(harness).toMatch(/describe\('Guard \d+[a-z/\d]*: round cap/);
     expect(harness).toMatch(/describe\('Guard \d+[a-z/\d]*: cross-round repeat suppression/);
     expect(harness).toMatch(/describe\('Guard \d+[a-z/\d]*: verification vote threshold/);

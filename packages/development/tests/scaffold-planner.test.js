@@ -381,6 +381,51 @@ describe('buildScaffoldPlan — PRD enrichment', () => {
   });
 });
 
+// Audit of missed acceptance criteria: bead br-cmh5w listed all nine criteria of three
+// requirements under EVERY requirement's block, and a criterion claimed by a task that did not
+// also [satisfies] the criterion's own requirement was never printed at all.
+describe('buildScaffoldPlan: each criterion appears once, under its own requirement', () => {
+  const ac = (id, reqId, then) => ({
+    id,
+    reqId,
+    given: 'a thing',
+    when: 'it runs',
+    then,
+    text: `Given a thing, When it runs, Then ${then}`,
+  });
+  const prdCtx = {
+    requirements: {
+      'REQ-001': { id: 'REQ-001', title: 'Render', text: 'Render the report.', acIds: ['AC-001-1'] },
+      'REQ-002': { id: 'REQ-002', title: 'Phase definitions', text: 'Define each phase.', acIds: ['AC-002-1'] },
+    },
+    acs: {
+      'AC-001-1': ac('AC-001-1', 'REQ-001', 'each phase has a time'),
+      'AC-002-1': ac('AC-002-1', 'REQ-002', 'the report names the stages counted in each phase'),
+    },
+  };
+  const parsed = buildTwoPhaseParsed();
+  // TRD-001 satisfies REQ-001 only, but claims a criterion of REQ-002 as well (the #630 shape).
+  parsed.tasksById['TRD-001'].validatesAcs = ['AC-001-1', 'AC-002-1'];
+  const plan = buildScaffoldPlan(parsed, { ...OPTS, prdContext: prdCtx });
+  const desc = plan.tasks.find((x) => x.id === 'TRD-001').description;
+  const blockFor = (req) => {
+    const start = desc.indexOf(`**Requirement ${req}**`);
+    const next = desc.indexOf('--- ', start + 1);
+    return desc.slice(start, next === -1 ? undefined : next);
+  };
+
+  test('a criterion is listed under its own requirement, not under every requirement of the bead', () => {
+    expect(blockFor('REQ-001')).toContain('AC-001-1');
+    expect(blockFor('REQ-001')).not.toContain('AC-002-1');
+  });
+
+  test('a claimed criterion whose requirement the task does not satisfy is still printed, in full', () => {
+    expect(desc).toContain('**Requirement REQ-002**: Phase definitions');
+    expect(blockFor('REQ-002')).toContain('AC-002-1');
+    expect(blockFor('REQ-002')).toContain('the report names the stages counted in each phase');
+  });
+});
+
 describe('buildScaffoldPlan — TRD Context enrichment', () => {
   const planWithCtx = buildScaffoldPlan(buildTwoPhaseParsedWithTrdCtx(), OPTS);
   const planWithoutCtx = buildScaffoldPlan(buildTwoPhaseParsed(), OPTS);

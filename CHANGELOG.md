@@ -7,7 +7,95 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [10.6.0] - 2026-12-24
+
+### Added
+
+- The lifecycle report reads session usage from every runtime and location through a source registry, and says for each one whether it was read or not read (a runtime that was not read has unknown cost, never zero). It is worktree-aware, honours and validates `CLAUDE_CONFIG_DIR`, and has an extension point for further usage sources (#637). The OpenCode and Codex bundles ship the lifecycle tooling their mark text names, and a bundle consistency check for every runtime names the bundle and the missing item.
+- The engine writes lifecycle phase marks from its own dispatches instead of relying on agent prompts, and the report names a work phase or an expected dispatch that has no completed span. The accept step checks the builder wave's in-wave Test and Verification marks (#633).
+- `release-spend.json` and the gate summary break the eval cost down per eval (#689).
+
+### Fixed
+
+- A malformed per-eval breakdown can no longer stop the release spend gate (#693).
+- The lifecycle report no longer fails with `Maximum call stack size exceeded` on a very large session directory: usage records are merged with a loop instead of one spread call, which overflowed the stack at a few hundred thousand records (the full-size bound test in `release-gate` caught it at 200 MB).
+- The engine's lifecycle marks stay inside the state directory and keep their warnings, an unreadable span record is surfaced, the mark check claims only what it checks, and closing a span is retry-safe (#678, #679, #684).
+- The lifecycle report counts a request once across locations and names the resolved location count (#637).
+
 ### Changed
+
+- `ensemble-codex` 6.0.31 and `ensemble-pi` 1.8.5 carry the regenerated output.
+
+## [10.5.0] - 2026-12-23
+
+### Added
+
+- `ensemble implement close` now generates the lifecycle report (`docs/reports/<tag>-lifecycle-report.md`) after the close commit, so a closed TRD gets its report without the `completion-verification` skill step having run (#632). The report is left untracked and the close message says it is not committed. A failure prints `LIFECYCLE REPORT FAILED: <message>` and adds it to `WARNINGS`; it never changes the verdict or the close commit. A close that overrides a genuinely INCOMPLETE completion verdict with `--override-incomplete` produces a report that states the INCOMPLETE verdict was overridden; a close that only overrode a missing per-criterion review (verdict COMPLETE) writes an ordinary report. The lifecycle report guide describes this path.
+- Lifecycle report: end-to-end and time-bound checks (#634). A real `implement close` run is checked for a report whose figures agree with the transcripts, and `npm run test:lifecycle-bound` in `packages/development` measures generation on a 200 MB and a 300 MB transcript directory against the 10-second bound (about 4.4 s and 3.3 s observed). The guide's "Measured time bound" section records the method and numbers.
+
+### Changed
+
+- CI runs in tiers (#665, #668, #669, #670). A pull request runs the fast tier only when every changed file is on an inert list; skill, command, agent and hook sources, and any path not on the list, run the full suite, which also runs at release and after merge. Tier selection fails safe, and `checkTiers` reports every problem it finds. `test-no-kata` runs only the kata-guarded tests, and the engine evals run on Node 24 only (#651).
+- The slowest `ensemble-development` test files are split or share setup so Jest runs them in parallel (#649, #650).
+- `ensemble-codex` 6.0.30, `ensemble-development` 7.10.2 and `ensemble-pi` 1.8.3 carry the regenerated output.
+
+### Fixed
+
+- The lifecycle report says why Plan is unknown for a pair authored by hand (#636), its tests and docs claim only what they prove (#639), and the report PRD and TRD match what shipped (#638).
+- `trd-parser` no longer treats a joining "and" or a serial-comma connector in a manual acceptance-criterion list as part of the reason, and matches a wrapped list line in linear time (#632, #654).
+
+## [10.4.0] - 2026-12-23
+
+### Added
+
+- Execution refuses to start unless the generated task list covers the PRD and TRD (#642). `trd-cli check-plan` fails with `PLAN_INCOMPLETE` and a distinct code per gap, and runs before any bead is claimed in `implement next`, `implement delegate`, `bead-context` and the `beads-build`, `beads-build-wave` and `implement-bead` preflights. A criterion declared manually verified (#647) and a free-text criterion (#648) pass the check. `ensemble-development` 7.10.0.
+- Per-criterion completion review: `ensemble implement review-criteria` gives the PRD's Must and Should criteria and the diff to an independent reviewer, and `implement close` refuses without a review recorded for this HEAD. `ensemble-development` 7.10.0.
+- Lifecycle time and cost report: completion verification writes `docs/reports/<tag>-lifecycle-report.md` with phase time, active time and USD cost per phase (#630). The CLI and config ship in the Pi and skills bundles; Codex and OpenCode do not ship them. See `docs/guides/lifecycle-report.md`.
+
+### Changed
+
+- Acceptance criteria are checked individually from TRD validation to completion, not once per requirement. Existing TRDs that relied on the old leniency now fail `trd-cli validate` until the missing claims are added or the criterion is declared manual. `ensemble-development` 7.10.0.
+- `REVIEW.md` states the sole-maintainer case and the two-human rule for a pull request that touches a sensitive path (#628).
+- `ensemble-codex` 6.0.29 and `ensemble-pi` 1.8.1 carry the regenerated output.
+
+## [10.3.0] - 2026-12-22
+
+### Added
+
+- Pi has a prompt for every Ensemble slash command Claude Code offers, named `/ensemble-<cmd>` (Pi names prompts after their file, and a colon does not survive a Windows checkout). A parity model derives the Claude command set from `packages/*/commands/*.yaml`, and a test fails, naming the command, when Pi has no counterpart. Dispatcher-only (hidden) commands are excluded in both directions. `ensemble-pi` 1.8.0.
+
+### Changed
+
+- Skills no longer appear as `/skill:<name>` entries in Pi's command list. The Pi generator writes `skill-commands.json` (every shipped skill and the command that fronts it), and an extension shipped in `ensemble-pi` stacks an autocomplete provider that drops those entries. A typed `/skill:<name>` and the agent's own skill discovery are unchanged, and the filter does nothing if the manifest or the Pi API is missing. The provider is stacked on every `session_start`, because Pi clears stacked providers when its UI resets.
+- `npm run generate:validate` now fails on hand-edited or stale Pi output.
+
+## [10.2.2] - 2026-12-21
+
+### Fixed
+
+- `ensemble-feature` and `ensemble-pr-merge` no longer set `disable-model-invocation`. The dark-factory dispatcher starts feature work through `ensemble-feature` and the reviewer merges through `ensemble-pr-merge`, and a flagged skill cannot be invoked by the agent itself. `ensemble-new-feature` stays flagged: `ensemble-feature` forwards to it by reading its file, and it remains a deliberate, human-started entry point.
+
+## [10.2.1] - 2026-12-21
+
+### Fixed
+
+- The commit message `ensemble-fix-issue` writes now carries `(Fixes #N)`, so a squash merge keeps the closing keyword and GitHub closes the issue when the change reaches the default branch. The pull request body already had it, but a squash commit is built from the title and the commits, not the body. (#604)
+- The local CI gate no longer fails every step on macOS with `kata: daemon exited before readiness`. Each step's scratch home is now a short path, because kata's daemon socket sits under it and a long macOS temp directory pushed the socket path past the 104-character `sun_path` limit. (#611)
+- The skills test suite resolves its scratch directory through `realpath`, so it passes when the temp directory is a symlink such as macOS `/var`. (#608)
+- Two broken relative links to a PRD in completed TRDs now resolve. (#607, #613)
+- A PR of nothing but tests and documentation no longer blocks on `review-data-unavailable`. The security lane's output contract told it to skip test and documentation paths without saying that a PR made only of them must be read in full, so the lane skipped every path and the merge gate, which requires all of them in that case, rejected the review. The contract now states the exception and names the exact paths the lane must list (the set the gate demands, up to 40 of them), so the lane no longer has to decide that nothing in the change is code.
+
+### Release-plumbing
+
+- The Release Gate's per-loop eval cap is now 45 USD (was 30). A release PR has no readable eval cache, because caches are scoped to the ref that saved them, so its first gate run pays for a whole loop of about 34 to 36 USD and stopped at 30 before every eval had started. (#619)
+
+## [10.2.0] - 2026-12-20
+
+### Changed
+
+- Development dependencies move to Jest 30 across every workspace and drop `ajv-cli`, which pinned the deprecated `glob` 7 and `inflight`; single-file schema validation now runs through `scripts/validate-json-schema.js` (`ajv` plus `ajv-formats`). (#593, #163)
+- Release plumbing: the one-shot first-gated-release adoption input is removed. (#589)
+- This release also cuts the changes accumulated under Unreleased since 10.0.0, which the 10.0.x and 10.1.x releases did not move into their own sections.
 
 - The halt message of `analyze-complexity` no longer sends someone with a broken install to the wrong package: it names the bundle that carries the complexity analyzer in each runtime (`ensemble-development` under Claude Code, `@sunstone-partners/ensemble-pi` under Pi/OMP, `ensemble-codex` under Codex). `completion-verification` quotes the same TRD CLI message as `create-trd` and `refine-trd` (`ensemble-development or ensemble-pi plugin bundle`) instead of its own older copy that named only the Claude Code plugin. (#74)
 - The Codex bundle now ships the shared skills a command skill points at (`skills/tool-path-resolution/SKILL.md`, `detect-stack`, `source-issue-reference`, `pr-review-cycle` and the rest of the 16 non-wrapper, non-adapter, non-framework skills of `core` and `development`), each with every file below it (minus `__tests__`). Pointers to them in the installed command procedures, whether written as a source path (`packages/development/skills/tool-path-resolution/SKILL.md`) or plugin-relative (`skills/tool-path-resolution/SKILL.md`, `./skills/detect-stack/detect-stack` in a `require` example), now read `.codex/skills/<name>/...`, which resolves from the project root. Before, those pointers named files the installed bundle did not have, so the instruction resolved to nothing. The set is read from the source tree, so a new shared skill ships without a generator change, and `scripts/tests/generate-codex-shared-skills.test.js` fails when the bundle is missing one. (#527)
@@ -16,6 +104,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The plugin puts less in context on every call. The descriptions of 17 skills (the `pr-review-*` family, `local-ci-gate`, `ensemble-create-prd`, `changelog-generator`, four toolchain adapters and a few others) lost internal ticket ids and restated detail, keeping each skill's "Use when" trigger and its "not for" boundary. For `development`, `product` and `git`, the always-loaded listing of skills, commands and agents fell from 17,412 to 16,153 characters (about 4,353 to 4,038 tokens, a local chars/4 estimate, not a paid measurement; a small first cut against the roughly 17k cache-creation tokens per call the evals show). Measured on claude-sonnet-5-5 with one-turn calls (25 calls, identical across repeats): the three plugins add 6,966 tokens to every turn and this change removes 386 of them (5.5%); the `ensemble-full` bundle adds 4,845 and loses the same 386. A `detect-stack` run that invokes the skill wrote about 13.5k cache-creation tokens more than one that did not before this change, and about 4.2k more after it (two invoking runs per side). `detect-stack` (3,733 to 1,216 words) and `jira` (1,336 to 961) moved their per-axis, example and history sections to `references/`, each named in full in `SKILL.md` so the Pi copier ships it. `pr-review-cycle` and `ensemble-pr-merge` are unchanged: the first already keeps its step detail in `reference/`, the second is parsed inline by its tests and is already `disable-model-invocation`. The two ratchets were regenerated with `node scripts/validate-all.js --update-prompt-baseline` and `node scripts/lint-provider-refs.js --update-baseline`; neither total grew (prompt words 88,516 to 84,634; provider violations 1,319 to 1,318). The first command also lowered 12 entries for skills this change does not touch, because `origin/dev` already carried 14 "baseline can shrink" advisories. The provider file got larger (24,197 to 26,504 bytes, 156 to 169 keys) because the moved violations are now keyed by their new reference files, not because there is more debt.
 
 ### Fixed
+
+- OpenCode generation runs the HookBridge stage instead of reporting it skipped and not implemented. (#592, #164)
+- Spawn-heavy test suites get a 60-second jest timeout, so `npm test` is green under the full parallel load (#595, #528); the review-runner tests no longer flake on result timestamps ordered before their dispatch (#596, #573); the engine fixture pins its initial branch so it ignores `init.defaultBranch` (#597, #590).
 -- Every third-party action in `.github/workflows/` is now pinned to the full commit SHA of the release its tag pointed at, with the release in a trailing comment (#79): 50 references to 12 actions across 17 workflows, same versions as before (annotated tags peeled to their commits). Repository-local references are untouched and Dependabot's `github-actions` ecosystem keeps the pins current. `scripts/tests/workflow-action-pins.test.js` fails on a new tag-pinned action. GitHub names an unnamed `uses:` step after its exact `uses:` string, so the recorded hosted-job fixtures of the local CI gate now carry the pinned names.
 - Building `packages/opencode` no longer leaves four untracked files in `git status` (#50). `tsc` writes `lib/index.js`, `lib/index.d.ts` and their two `.map` files next to the tracked, hand-written `lib/skill-copier.js`; `.gitignore` now names just those four. The package's `files` list and the published contents are unchanged.
 - `ensemble implement gate` could not run a Jest project from an installed plugin (#544): the default `test-runner` adapter ran `node packages/jest/skills/jest/run-test.js`, a path that exists only in this repository and is resolved against the project, so Node exited 1 with no output and the gate reported `TEST_RUN_FAILED` with a JSON parse error. The adapter now runs the `run-framework.js` it ships, which finds the jest, pytest, exunit, xunit or rspec runner in either layout and runs it in the project directory. A runner it cannot find exits 2 and names the paths it looked in, so the gate shows the cause. An adapter directory whose path contains spaces (a plugin cache or a Windows profile such as `Some One`) is matched as one argument by the runner's allowlist (`${ADAPTER_DIR}` entries; the `dotnet` adapter had the same gap). Vitest and `node --test` still have no variant (an enhancement, not part of this fix).
@@ -36,6 +127,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Agents ran on the parent session's model (often Opus) regardless of their YAML `model:` tier, because the agent transformer never emitted `model:`. Generated agents now carry `opus`/`sonnet`/`haiku` for `high`/`medium`/`low`, `lint-model-ids` requires every agent to declare a tier, and a test checks each generated agent against its YAML. Affects all 25 agents, and all agents now default to the medium tier (Sonnet); patch bumps for the changed packages and `ensemble-full` 10.1.1.
 
 ### Added
+
+- Foreman fix runs end at the pull request and the poller moves on to the next bug. Under `--foreman`, `ensemble-fix-issue` completes as soon as the PR exists, requires `Fixes #N` in the PR body, never runs or waits for review, and releases the active-run lock. A failure-parked stage is re-executed at once instead of asking `Retry <stage>? [yes/no]`; a missing PR URL looks up the branch's existing PR and retries creation once before parking as a failure; an existing branch is reused when it belongs to the issue, otherwise a numerically suffixed name is used. Interactive behavior is unchanged. (#591, #598)
+- `ensemble-release` closes the issues a release fixed. A new step 5.6 "Close Fixed Issues", run only after a release is confirmed published and neither failed nor rolled back, closes open issues referenced by `Fixes`, `Closes` or `Resolves #N` in the body of any PR merged between the previous release tag and this one, each with a "Released in <version>" comment. A bare `#N` never counts, and a re-run closes nothing twice. (#598)
+- Per-phase `Model: <tier|model-id>` lines let one phase of a skill run on a different model from the command; the value is validated by `lint-model-ids` and defaults to the command's model. (#594, #490)
 
 - `ensemble implement next --advance` runs the mechanical steps itself and stops at the first one that needs the model (an agent hand-off, a choice, `EXIT`, `COMPLETE` or a refusal), where before every step cost the model two turns (ask, then run the returned action) and each turn re-read the whole context. Each step runs in process through the same input check and leaves the same audit record as a call made by hand; a refusal is returned as the step's own answer; a step that ran and is still the next one is handed back instead of looping. In the engine eval a model that scripted that loop itself finished in 10 to 14 turns against 38 to 48 for the one-step-per-turn protocol. The `implement-trd-tasks` skill passes `--advance`. `next` now declares `sideEffect: write`.
 - Opt-in .NET toolchain adapter (enabled by `ensemble.dotnet.solution`), a `${ADAPTER_DIR}` token for shipped adapter scripts, and case-insensitive env matching on win32 (#534).

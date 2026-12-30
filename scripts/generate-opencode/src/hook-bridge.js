@@ -72,10 +72,12 @@ class HookBridgeGenerator {
   /**
    * @param {object} options
    * @param {string} options.rootDir - Root directory of the Ensemble monorepo
+   * @param {string} [options.packagesDir] - Packages directory to scan (default: <rootDir>/packages)
    * @param {boolean} [options.verbose=false] - Enable verbose logging
    */
   constructor(options = {}) {
     this.rootDir = options.rootDir || process.cwd();
+    this.packagesDir = options.packagesDir || path.join(this.rootDir, 'packages');
     this.verbose = options.verbose || false;
     this._discoveredHooks = [];
     this._summary = null;
@@ -87,7 +89,7 @@ class HookBridgeGenerator {
    * @returns {Array<{filePath: string, packageName: string, packageDir: string}>}
    */
   discoverHooksFiles() {
-    const packagesDir = path.join(this.rootDir, 'packages');
+    const packagesDir = this.packagesDir;
     const results = [];
 
     if (!fs.existsSync(packagesDir)) {
@@ -175,6 +177,7 @@ class HookBridgeGenerator {
   generate() {
     const hooksFiles = this.discoverHooksFiles();
     const allHooks = [];
+    const errors = [];
 
     for (const { filePath, packageName, packageDir } of hooksFiles) {
       try {
@@ -183,6 +186,9 @@ class HookBridgeGenerator {
         const parsed = this.parseHooksJson(hooksJson, packageName, packageDir);
         allHooks.push(...parsed);
       } catch (err) {
+        // Recorded in the summary so a caller cannot report success while a
+        // hooks.json was silently dropped.
+        errors.push({ filePath, packageName, message: err.message });
         if (this.verbose) {
           console.error(
             `[HookBridgeGenerator] Error parsing ${filePath}: ${err.message}`
@@ -202,6 +208,7 @@ class HookBridgeGenerator {
       postToolUse: postToolHooks.length,
       packages: [...new Set(allHooks.map(h => h.packageName))],
       hooks: allHooks,
+      errors,
       unmappedOpenCodeHooks: UNMAPPED_OPENCODE_HOOKS,
       hookPointMap: HOOK_POINT_MAP,
     };

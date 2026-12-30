@@ -123,7 +123,7 @@ function isolatedEnv(binDir, home, toolsDir, extra = {}) {
 function initRepo(fx, options = {}) {
   const { remote = null, gitTownConfigured = false } = options;
   const git = args => execFileSync('git', args, { cwd: fx.root, env: fx.env, stdio: 'ignore' });
-  git(['init', '--quiet']);
+  git(['init', '--quiet', '--initial-branch=master']);
   git(['config', 'user.email', 'fixture@example.invalid']);
   git(['config', 'user.name', 'Fixture']);
   git(['config', 'commit.gpgsign', 'false']);

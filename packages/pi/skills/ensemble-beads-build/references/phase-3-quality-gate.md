@@ -13,6 +13,7 @@ Detect when all tasks in a phase are closed
 
 Delegate test suite execution to test-runner for the modified phase files
 
+- Marks (non-null `lifecycle_marks`): `--phase Test --event start --ref '<STORY_BEAD_ID>'` before the first test-runner delegation here, `--event end` when the gate is final; ref and failure rules per SKILL.md "Lifecycle marks".
 - When a phase completes (Quality Gate step 1 triggers): delegate to @test-runner with: run full test suite (unit + integration) for files modified in this phase; report pass/fail, unit coverage %, integration coverage %, failures with file:line
 - gate_passed = tests_pass AND unit_cov >= target AND int_cov >= target
 - Exception: strategy=characterization or flexible -> gate_passed = true (informational only)

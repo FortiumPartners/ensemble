@@ -38,6 +38,7 @@ const {
   parsePsEnvironments,
   listProcessEnvironments,
   RUN_MARKER_VAR,
+  SCRATCH_HOME_PREFIX,
 } = require('../lib/local-ci-runner');
 const { cleanupBaseRepos } = require('./helpers/local-ci-base-repo');
 const W = require('./helpers/local-ci-wal');
@@ -255,7 +256,7 @@ describe('b. gh by absolute path', () => {
       expect(m).not.toBeNull();
       const [, ghToken, githubToken, home, ghConfigDir, xdgConfigHome] = m;
       expect([ghToken, githubToken]).toEqual(['', '']); // neither variable reached it
-      expect(path.basename(home)).toMatch(/^local-ci-home-/);
+      expect(path.basename(home)).toMatch(new RegExp('^' + SCRATCH_HOME_PREFIX));
       expect(home).not.toBe(S.w.env.HOME);
       expect(ghConfigDir).toBe(path.join(home, '.config', 'gh'));
       expect(xdgConfigHome).toBe(path.join(home, '.config'));
@@ -311,7 +312,7 @@ describe('c. the step environment', () => {
   it('HOME, GH_CONFIG_DIR, XDG_* and TMPDIR are fresh owner-only directories inside one scratch dir, never the maintainer\'s', () => {
     const { S, seen } = observed();
     const home = seen.env.HOME;
-    expect(path.basename(home)).toMatch(/^local-ci-home-/);
+    expect(path.basename(home)).toMatch(new RegExp('^' + SCRATCH_HOME_PREFIX));
     expect(seen.env.GH_CONFIG_DIR).toBe(path.join(home, '.config', 'gh'));
     expect(seen.env.XDG_CONFIG_HOME).toBe(path.join(home, '.config'));
     expect(seen.env.XDG_CACHE_HOME).toBe(path.join(home, '.cache'));
@@ -375,7 +376,7 @@ describe('c. the step environment', () => {
     const seen = JSON.parse(S.read('observed.json'));
     expect(seen.env.APP_KEY).toBe('configured-secret-value-1');
     expect(seen.env.HOME).not.toBe(S.w.env.HOME);
-    expect(path.basename(seen.env.HOME)).toMatch(/^local-ci-home-/);
+    expect(path.basename(seen.env.HOME)).toMatch(new RegExp('^' + SCRATCH_HOME_PREFIX));
     expect(seen.env.GH_CONFIG_DIR).toBe(path.join(seen.env.HOME, '.config', 'gh'));
     expect(seen.env.GIT_CONFIG_GLOBAL).toBe(os.devNull);
     expect(seen.env[RUN_MARKER_VAR]).toMatch(/^[0-9a-f]{32}$/);

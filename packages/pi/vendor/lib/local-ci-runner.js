@@ -589,6 +589,13 @@ const ENV_ALLOWLIST = ['USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'TERM', 'TM
 /** In every step's environment; the value is a fresh random id per run. reapLeftovers finds the run's processes by it. */
 const RUN_MARKER_VAR = 'ENSEMBLE_LOCAL_CI_RUN';
 
+/**
+ * Name prefix of the per-run scratch HOME. Keep it short: a step's TMPDIR is `<scratch HOME>/tmp`, and tools that bind a Unix
+ * socket under TMPDIR (kata's server: `$TMPDIR/kata-<uid>/<12 hex>/<name>.sock`) fail with "bind: invalid argument" on macOS,
+ * where a socket path may be at most 103 characters and `os.tmpdir()` is already 49 (`/var/folders/xx/<28>/T`).
+ */
+const SCRATCH_HOME_PREFIX = 'lc-';
+
 /** What a bare `gh` resolves to inside a step (see prepareScratch): it never runs the maintainer's gh. */
 const GH_STUB = `#!/bin/sh
 echo "gh: refused. The local CI gate does not give the PR head's code its GitHub credential, so a gate step cannot run the maintainer's gh." >&2
@@ -889,7 +896,7 @@ function runGate(options, injected) {
   const untrackedBefore = untrackedFiles({ dir, deps });
   const outputPaths = Array.isArray(opts.approvalSet.outputPaths) ? opts.approvalSet.outputPaths : ['node_modules', 'coverage', '.cache', 'dist'];
   // A throwaway HOME outside the clone for the steps (see ENV_ALLOWLIST); removed after the run whatever happens.
-  const scratchHome = fs.mkdtempSync(path.join(os.tmpdir(), 'local-ci-home-'));
+  const scratchHome = fs.mkdtempSync(path.join(os.tmpdir(), SCRATCH_HOME_PREFIX));
 
   // The processes this run starts for its steps. `marker` is in every step's environment (see reapLeftovers). `stepGroups`
   // holds the process group of each step process that still had a member when its step ended. Only a process the runner's
@@ -1089,4 +1096,5 @@ module.exports = {
   parsePsEnvironments,
   listProcessEnvironments,
   RUN_MARKER_VAR,
+  SCRATCH_HOME_PREFIX,
 };

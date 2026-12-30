@@ -1,6 +1,6 @@
 'use strict';
 
-/** The pure steps of the runner's delta re-review (kata xb4j); the whole path is proven through the real CLI in review-run-delta-cli.test.js. */
+/** The pure steps of the runner's delta re-review (kata xb4j); the whole path is proven through the real CLI in review-run-delta-*.test.js (helpers/review-run-delta.js). */
 
 const {
   priorRound, deltaScope, idSeed, hashCandidates, planRunCarry, deltaLimits, composeDeltaLedger, reverifyPrior, leftoverUnverified, withLastRoundUnverified,

@@ -30,7 +30,7 @@ function tinyBundle(root, contents) {
 
 beforeAll(() => {
   fs.mkdirSync(scratch, { recursive: true });
-  work = fs.mkdtempSync(path.join(scratch, 'run-'));
+  work = fs.mkdtempSync(path.join(fs.realpathSync(scratch), 'run-'));
   bundle = path.join(work, 'bundle');
   generate({ output: bundle });
 }, 30000);

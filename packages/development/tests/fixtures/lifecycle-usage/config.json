@@ -1,0 +1,9 @@
+{
+  "priceList": {
+    "date": "2026-01-01",
+    "models": {
+      "claude-sonnet-4-5": { "input": 3, "output": 15, "cacheWrite": 3.75, "cacheRead": 0.3 },
+      "claude-haiku-4-5": { "input": 1, "output": 5, "cacheWrite": 1.25, "cacheRead": 0.1 }
+    }
+  }
+}

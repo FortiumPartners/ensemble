@@ -483,6 +483,9 @@ const TEST_RESULT_INVALID =
  * @returns {string}
  */
 function testsFailed(phaseN, { failed, failures, strategy, total }) {
+  if (total === 0) {
+    return `quality gate failed for phase ${phaseN}: no tests ran under strategy ${strategy} (a run of zero tests proves nothing; check the phase's Target Files)`;
+  }
   const named = failures.length > 0 ? `: ${failures.join('; ')}` : '';
   return `quality gate failed for phase ${phaseN}: ${failed} of ${total} test(s) failed under strategy ${strategy}${named}`;
 }
@@ -756,6 +759,79 @@ function reqUnsatisfied(req, priority) {
 }
 
 /**
+ * A criterion of a binding requirement that no task claims: it was never built, never given to a
+ * builder and never tested, whatever the requirement's own status says.
+ * @param {string} ac
+ * @param {string} req
+ * @param {string} priority
+ * @returns {string}
+ */
+function acUnclaimed(ac, req, priority) {
+  return `${ac} (${req}, ${priority}): no task claims this criterion`;
+}
+
+/**
+ * The independent reviewer found a binding criterion the branch does not satisfy.
+ * @param {string} ac
+ * @param {string} req
+ * @param {string} priority
+ * @param {string} note the reviewer's reason
+ * @returns {string}
+ */
+function acNotCovered(ac, req, priority, note) {
+  return `${ac} (${req}, ${priority}): the criterion review found it not covered: ${note}`;
+}
+
+/**
+ * The independent reviewer could not judge a binding criterion from the repository, so nothing
+ * shows it holds; a person must.
+ * @param {string} ac
+ * @param {string} req
+ * @param {string} priority
+ * @param {string} note the reviewer's reason
+ * @returns {string}
+ */
+function acNotVerifiable(ac, req, priority, note) {
+  return `${ac} (${req}, ${priority}): the criterion review could not verify it: ${note}; a person must confirm it`;
+}
+
+/**
+ * Binding criteria exist and no review of them was recorded for this HEAD.
+ * @param {number} count
+ * @returns {string}
+ */
+function criteriaReviewMissing(count) {
+  return `${count} binding acceptance criteria have no recorded criterion review for this HEAD; run \`ensemble implement review-criteria <trd>\``;
+}
+
+/**
+ * A claimed criterion nothing has shown to hold: no test task, an open one, or one whose Target
+ * Files are absent.
+ * @param {string} ac
+ * @param {string} req
+ * @param {string} priority
+ * @param {string} why
+ * @returns {string}
+ */
+function acUnproven(ac, req, priority, why) {
+  return `${ac} (${req}, ${priority}): not proven: ${why}`;
+}
+
+/**
+ * A criterion the TRD declares only a person can verify. It is reported, and it blocks, so that a
+ * human confirms it instead of an agent satisfying it with a test that proves nothing.
+ * @param {string} ac
+ * @param {string} req
+ * @param {string} priority
+ * @param {string} task
+ * @param {string} reason
+ * @returns {string}
+ */
+function acManual(ac, req, priority, task, reason) {
+  return `${ac} (${req}, ${priority}): declared manually verified on ${task} (${reason}); a person must confirm it`;
+}
+
+/**
  * completion-verification/SKILL.md:255
  * @param {string} id
  * @returns {string}
@@ -780,6 +856,26 @@ function testPairOpen(id) {
  */
 function verdictIncomplete(gapCount) {
   return `**VERDICT: INCOMPLETE (${gapCount} gaps found)**`;
+}
+
+/**
+ * completion-verification/SKILL.md (Step 5b) -- the line printed when the lifecycle report
+ * could not be generated; the engine close path prints the same wording as the skill path.
+ * @param {string} cause why the report was not generated
+ * @returns {string}
+ */
+function lifecycleReportFailed(cause) {
+  return `LIFECYCLE REPORT FAILED: ${cause}`;
+}
+
+/**
+ * Authored in the pattern of completion-verification/SKILL.md (Step 5b), which sets
+ * `lifecycleReportPath` but prints no sentence: names the report and says it is not committed.
+ * @param {string} reportPath the report that was written
+ * @returns {string}
+ */
+function lifecycleReportWritten(reportPath) {
+  return `Lifecycle report written to ${reportPath} (not committed).`;
 }
 
 module.exports = {
@@ -847,6 +943,12 @@ module.exports = {
   notScaffolded,
   parseCountMismatch,
   parserWarning,
+  acManual,
+  acNotCovered,
+  acNotVerifiable,
+  criteriaReviewMissing,
+  acUnclaimed,
+  acUnproven,
   prdUnresolvable,
   qualityGateComment,
   referencesWarning,
@@ -864,6 +966,8 @@ module.exports = {
   testRunFailed,
   testRunnerUnavailable,
   testsFailed,
+  lifecycleReportFailed,
+  lifecycleReportWritten,
   verdictIncomplete,
   workGraphFindings,
   unavailableWarning,

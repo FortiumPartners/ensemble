@@ -25,13 +25,10 @@ tracker adapter exposes dependency links — data.orderingSource=="tracker-links
 else one single-bead track per ready bead in plan order,
 data.orderingSource=="plan-order"). Each wave partitions the ready set into
 parallel tracks (up to --max-parallel; default 3) and dispatches each
-concurrently to a tech-lead-orchestrator Bead-Track subagent. A barrier sits
-between waves: every track completes before the next work-graph.ready call.
-State transitions are recorded in beads for resumability. --trd enables TRD augmentations: traceability tokens, checkbox sync, requirement report.
+concurrently to a tech-lead-orchestrator Bead-Track subagent. Every track
+completes before the next work-graph.ready call. --trd enables TRD augmentations: traceability tokens, checkbox sync, requirement report.
 
 Key behaviors:
-- Each wave is a barrier: dispatch all tracks, wait for every track, then re-plan.
-- The parent loop is mechanical: read count, dispatch wave-runner, read JSON summary, repeat.
 - Quality gates: phase completion triggers test delegation; results recorded via tracker.comment
 - Sync: tracker.sync before work-graph.ready (optional, skips {ok:false}). Never read beads-only .beads/*.jsonl to schedule.
 
@@ -39,6 +36,10 @@ Key behaviors:
 
 **Required:** tracker.show, tracker.list, tracker.comment, tracker.close, work-graph.ready, workflow.status, workflow.remote-url, workflow.commit
 **Optional:** work-graph.plan, tracker.comments, tracker.sync, host.change-request-create, workflow.push, workflow.diff, tracker.close-with-reason, workflow.merge-base
+
+## Lifecycle marks
+
+With a TRD path, build `lifecycle_marks` (the ready-to-run mark command, tag and task-id checks) per the beads-build-wave skill's "Lifecycle marks"; the orchestrator runs it around each builder (`Implement`), test-runner and fix-loop (`Test`) and code-review (`Verification`) dispatch. A failing mark prints `LIFECYCLE MARK FAILED: <message>` once; execution continues.
 
 ## Workflow
 
@@ -56,13 +57,7 @@ Work through the phases in numbered order. Each phase's full instructions are in
 
 **Format:** Implemented features with quality gates and beads tracking
 
-**Structure:**
-
-- **Closed Beads**: All task and story beads closed with quality gate comments recorded via tracker.comment
-- **Feature Branch**: Git feature branch with implementation commits and phase checkpoint commits
-- **TRD Checkboxes**: TRD Master Task List updated with completed checkboxes synced to bead closure state (TRD_MODE only)
-- **Completion Report**: Summary with epic ID, coverage metrics, PR creation reminder, and optional Requirement Satisfaction Table
-- **Requirement Satisfaction Report**: PRD REQ-NNN table with SATISFIED/NOT VERIFIED status, test tasks, proven AC sub-IDs (TRD_MODE only)
+**Structure:** closed task and story beads with quality gate comments; a feature branch with implementation and checkpoint commits; synced TRD checkboxes and a PRD REQ-NNN Requirement Satisfaction Report (TRD_MODE only); a completion report with epic ID, coverage metrics and a PR creation reminder.
 
 ## Expected Input
 

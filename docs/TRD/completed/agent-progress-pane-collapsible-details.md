@@ -6,7 +6,7 @@
 **Created:** 2025-12-16
 **Last Updated:** 2025-12-16
 **Author:** Ensemble Engineering Team
-**PRD Reference:** [agent-progress-pane-collapsible-details.md](../PRD/agent-progress-pane-collapsible-details.md)
+**PRD Reference:** [agent-progress-pane-collapsible-details.md](../../PRD/completed/agent-progress-pane-collapsible-details.md)
 
 ---
 
