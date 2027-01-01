@@ -3,7 +3,7 @@ name: PR Size (advisory)
 # Advisory only: never add this as a required check. The script exits 0 unless --strict.
 on:
   pull_request:
-    branches: [main, dev]
+    branches: [main, dev, live]
 
 concurrency:
   group: pr-size-${{ github.ref }}
